@@ -65,7 +65,9 @@ import {
   pendenciaDoStatus,
   sanitizarUrlFonte,
   urlPublicaSegura,
+  compararRevisao,
 } from "./src/services/fontesVerificacao.ts";
+import { inferirFonte } from "./src/services/controleManuais.ts";
 
 const app = express();
 
@@ -5028,47 +5030,16 @@ Responda ESTRITAMENTE em JSON com a estrutura:
 // ============================================================================
 
 // Base de Conhecimento Oficial ANAC / Legislação Aeronáutica
-const ANAC_PUBLIC_REGULATIONS_REGISTRY: Record<string, { revisaoOficial: string; urlOficial: string; titulo: string }> = {
-  "RBAC 145": {
-    revisaoOficial: "Emenda 09",
-    urlOficial: "https://www.anac.gov.br/assuntos/legislacao/legislacao-1/rbha-e-rbac/rbac/rbac-145",
-    titulo: "Organizações de Manutenção de Produto Aeronáutico",
-  },
-  "RBAC 43": {
-    revisaoOficial: "Emenda 08",
-    urlOficial: "https://www.anac.gov.br/assuntos/legislacao/legislacao-1/rbha-e-rbac/rbac/rbac-043",
-    titulo: "Manutenção, Manutenção Preventiva, Reconstrução e Alteração",
-  },
-  "RBAC 121": {
-    revisaoOficial: "Emenda 17",
-    urlOficial: "https://www.anac.gov.br/assuntos/legislacao/legislacao-1/rbha-e-rbac/rbac/rbac-121",
-    titulo: "Requisitos Operacionais: Operações Domésticas, de Bandeira e Suplementares",
-  },
-  "IS 145.109-001": {
-    revisaoOficial: "Rev. C",
-    urlOficial: "https://www.anac.gov.br/assuntos/legislacao/legislacao-1/boletim-de-pessoal/2017/29s1/is-145-109-001c.pdf",
-    titulo: "Publicações técnicas: obtenção e controle pelas organizações de manutenção de produto aeronáutico",
-  },
-  "IS 145-001": {
-    revisaoOficial: "Rev. C",
-    urlOficial: "https://www.anac.gov.br/assuntos/legislacao/legislacao-1/boletim-de-pessoal/2017/29s1/is-145-109-001c.pdf",
-    titulo: "Publicações técnicas: obtenção e controle pelas organizações de manutenção",
-  },
-  "IS 43.13-001": {
-    revisaoOficial: "Rev. A",
-    urlOficial: "https://www.anac.gov.br/assuntos/legislacao/legislacao-1/boletim-de-pessoal",
-    titulo: "Métodos e Práticas Padrão para Manutenção Aeronáutica",
-  },
-  "14 CFR PART 145": {
-    revisaoOficial: "eCFR Current (2026)",
-    urlOficial: "https://www.ecfr.gov/current/title-14/chapter-I/subchapter-H/part-145",
-    titulo: "Repair Stations — Federal Aviation Administration (FAA)",
-  },
-  "PART-145": {
-    revisaoOficial: "EASA Part-145 vigente",
-    urlOficial: "https://www.easa.europa.eu/en/document-library/regulations/commission-regulation-eu-no-13212014",
-    titulo: "EASA Part-145 — Maintenance Organisation Approvals",
-  },
+// Localizador de páginas oficiais — SÓ endereço, nunca revisão.
+// Revisão "conforme" só existe se for lida na página ao vivo; catálogo
+// com revisão fixa envelhece e declarava conforme sem conferir.
+const ANAC_PUBLIC_REGULATIONS_REGISTRY: Record<string, { urlOficial: string; titulo: string }> = {
+  "RBAC 145": { urlOficial: "https://www.anac.gov.br/assuntos/legislacao/legislacao-1/rbha-e-rbac/rbac/rbac-145", titulo: "Organizações de Manutenção de Produto Aeronáutico" },
+  "RBAC 43": { urlOficial: "https://www.anac.gov.br/assuntos/legislacao/legislacao-1/rbha-e-rbac/rbac/rbac-043", titulo: "Manutenção, Manutenção Preventiva, Reconstrução e Alteração" },
+  "RBAC 121": { urlOficial: "https://www.anac.gov.br/assuntos/legislacao/legislacao-1/rbha-e-rbac/rbac/rbac-121", titulo: "Requisitos Operacionais: Operações Domésticas, de Bandeira e Suplementares" },
+  "IS 145.109-001": { urlOficial: "https://www.anac.gov.br/assuntos/legislacao/legislacao-1/boletim-de-pessoal/2017/29s1/is-145-109-001c.pdf", titulo: "Publicações técnicas: obtenção e controle" },
+  "14 CFR PART 145": { urlOficial: "https://www.ecfr.gov/current/title-14/chapter-I/subchapter-H/part-145", titulo: "Repair Stations — FAA" },
+  "PART-145": { urlOficial: "https://www.easa.europa.eu/en/document-library/regulations/commission-regulation-eu-no-13212014", titulo: "EASA Part-145" },
 };
 
 // 1. Rota de Verificação de Fontes Públicas (Scraping & Checagem Automática)
@@ -5084,7 +5055,7 @@ app.post("/api/documentos/verificar-fontes-publicas", async (req, res) => {
         const revisaoAtual = String(docItem.revisaoAtual || docItem.revisaoVigenteNumero || docItem.numeroRevisao || "Rev. Vigente").trim();
         const urlAlvo = sanitizarUrlFonte(docItem.urlFonteVerificacao || "");
         const isManual = docItem.tipoVerificacao === "MANUAL";
-        const fonteTipo = classificarFonte(docItem);
+        const fonteTipo = inferirFonte(docItem);
 
         // FONTE DOCUMENTAL: carta/termo de concessão do cliente.
         // Vale revisão + validade escritas na carta; divergência ou
@@ -5140,9 +5111,10 @@ app.post("/api/documentos/verificar-fontes-publicas", async (req, res) => {
           };
         }
 
-        // REGRA MANDATÓRIA: documento manual sem fonte mapeada JAMAIS sofre
-        // alteração automática de status por robô.
-        if (isManual) {
+        // Interno: sem fonte externa, robô não mexe. As demais vias
+        // (autoridade/site público) são conferidas mesmo se o cadastro
+        // antigo dizia MANUAL — a fonte manda, não o rótulo.
+        if (fonteTipo === "INTERNO") {
           return {
             documentoId: docItem.id || docItem.documentoId,
             codigo: docItem.codigo,
@@ -5168,187 +5140,72 @@ app.post("/api/documentos/verificar-fontes-publicas", async (req, res) => {
           };
         }
 
-        // Procura correspondência estrita no catálogo regulatório oficial ANAC / FAA
-        // Apenas para códigos que realmente sejam regulamentos aeronáuticos
-        const isRegulatorio =
-          codigoNorm.startsWith("RBAC") ||
-          codigoNorm.startsWith("IS ") ||
-          codigoNorm.startsWith("IS-") ||
-          codigoNorm.startsWith("14 CFR") ||
-          codigoNorm.includes("PART-145") ||
-          codigoNorm.includes("PART 145") ||
-          codigoNorm.startsWith("RBHA");
-
-        let matchReg = isRegulatorio
-          ? Object.entries(ANAC_PUBLIC_REGULATIONS_REGISTRY).find(([key]) =>
-              codigoNorm.replace(/[\s\-_.]/g, "").includes(key.replace(/[\s\-_.]/g, "")) ||
-              key.replace(/[\s\-_.]/g, "").includes(codigoNorm.replace(/[\s\-_.]/g, ""))
-            )
-          : undefined;
-
+        // Leitura pública única (autoridade ou site público da empresa):
+        // endereço vem do cadastro ou do localizador oficial. Conforme só
+        // se a revisão for lida na página, perto do código da publicação;
+        // sem leitura conclusiva vira pendência, nunca "conforme".
+        const matchReg = Object.entries(ANAC_PUBLIC_REGULATIONS_REGISTRY).find(([key]) =>
+          codigoNorm.replace(/[\s\-_.]/g, "").includes(key.replace(/[\s\-_.]/g, ""))
+        );
+        const urlConsulta = urlAlvo || (matchReg ? matchReg[1].urlOficial : "");
         let revisaoOficial = revisaoAtual;
-        let urlOficial = matchReg ? matchReg[1].urlOficial : urlAlvo;
+        let urlOficial = urlConsulta;
         let extraidoViaWeb = false;
         let statusVerificacao: "CONFORME" | "NOVA_REVISAO_IDENTIFICADA" | "FONTE_INDISPONIVEL" | "VERIFICACAO_NAO_CONCLUSIVA" | "PENDENTE_VERIFICACAO" = "PENDENTE_VERIFICACAO";
         let mensagem = "";
 
-        // Função de normalização para comparação de revisões
-        const extrairNumeroRev = (r: string): number | null => {
-          const m = r.match(/\d+/);
-          return m ? parseInt(m[0], 10) : null;
-        };
-
-        const limpaRev = (r: string) =>
-          r.toLowerCase().replace(/[^a-z0-9]/g, "").replace(/^rev/, "").replace(/^emenda/, "").trim();
-
-        if (matchReg) {
-          revisaoOficial = matchReg[1].revisaoOficial;
-          let consultaHttpFalhou = false;
-          let httpErroDetalhe = "";
-
-          // Se tiver URL pública da autoridade, tenta requisição HTTP com timeout seguro de 3.5s
-          if (urlOficial && urlOficial.startsWith("http")) {
-            try {
-              const controller = new AbortController();
-              const timeoutId = setTimeout(() => controller.abort(), 3500);
-              const resp = await fetch(urlOficial, {
-                signal: controller.signal,
-                headers: { "User-Agent": "QualyGest-SGQ-AeroCompliance/2026 (RBAC 145 Technical Monitor)" },
-              });
-              clearTimeout(timeoutId);
-
-              if (resp.ok) {
-                const html = await resp.text();
-                let identificouNoHtml = false;
-
-                if (codigoNorm.includes("145")) {
-                  const matchEmenda = html.match(/Emenda\s*(?:n[ºo°]?\s*)?(\d{1,2})/i);
-                  if (matchEmenda && matchEmenda[1]) {
-                    revisaoOficial = `Emenda ${matchEmenda[1].padStart(2, "0")}`;
-                    identificouNoHtml = true;
-                  }
-                } else if (codigoNorm.includes("IS")) {
-                  const matchRev = html.match(/Rev(?:isão)?\.?\s*([A-Z]|\d{1,2})/i);
-                  if (matchRev && matchRev[1]) {
-                    revisaoOficial = `Rev. ${matchRev[1]}`;
-                    identificouNoHtml = true;
-                  }
-                }
-
-                if (identificouNoHtml) {
-                  extraidoViaWeb = true;
-                } else {
-                  // Conectou mas não identificou no conteúdo
-                  statusVerificacao = "VERIFICACAO_NAO_CONCLUSIVA";
-                  mensagem = `A autoridade regulatória (${urlOficial}) foi acessada com sucesso, mas o conteúdo retornado não permitiu identificar com segurança a revisão ou emenda oficial. Mantida a revisão controlada "${revisaoAtual}".`;
-                }
-              } else {
-                consultaHttpFalhou = true;
-                httpErroDetalhe = `código de erro HTTP ${resp.status}`;
-              }
-            } catch (netErr: any) {
-              consultaHttpFalhou = true;
-              httpErroDetalhe = netErr.name === "AbortError" ? "tempo limite esgotado (timeout)" : "falha de conectividade com o portal da autoridade";
-            }
-          }
-
-          if (consultaHttpFalhou) {
-            statusVerificacao = "FONTE_INDISPONIVEL";
-            revisaoOficial = revisaoAtual;
-            mensagem = `A fonte oficial da autoridade reguladora (${urlOficial}) encontra-se indisponível no momento (${httpErroDetalhe}). Nenhuma alteração foi realizada na revisão controlada "${revisaoAtual}".`;
-          } else if (statusVerificacao !== "VERIFICACAO_NAO_CONCLUSIVA") {
-            // Comparação estrita de revisão
-            const ehConforme =
-              limpaRev(revisaoAtual) === limpaRev(revisaoOficial) ||
-              revisaoAtual.toLowerCase().includes(revisaoOficial.toLowerCase()) ||
-              revisaoOficial.toLowerCase().includes(revisaoAtual.toLowerCase());
-
-            if (ehConforme) {
-              statusVerificacao = "CONFORME";
-              mensagem = `Publicação regulatória verificada com sucesso contra o portal oficial da autoridade (${extraidoViaWeb ? "Web Scraping ao Vivo" : "Repositório Sincronizado ANAC/FAA"}). A revisão "${revisaoAtual}" é a oficialmente vigente.`;
-            } else {
-              // Verificar se a revisão identificada é realmente posterior
-              const numAtual = extrairNumeroRev(revisaoAtual);
-              const numOficial = extrairNumeroRev(revisaoOficial);
-
-              if (numAtual !== null && numOficial !== null && numOficial <= numAtual) {
-                // A revisão oficial é igual ou menor que a controlada no acervo -> Manter Conforme
-                statusVerificacao = "CONFORME";
-                mensagem = `Publicação regulatória oficial verificada. A revisão controlada (${revisaoAtual}) já reflete ou supera o texto base oficial (${revisaoOficial}). Situação CONFORME.`;
-                revisaoOficial = revisaoAtual;
-              } else if (numAtual !== null && numOficial !== null && numOficial > numAtual) {
-                statusVerificacao = "NOVA_REVISAO_IDENTIFICADA";
-                mensagem = `ATENÇÃO: Foi identificada a publicação oficial "${revisaoOficial}" na autoridade reguladora (${matchReg[1].titulo}). A revisão vigente no QualyGest é "${revisaoAtual}". REGRA DE SEGURANÇA: Nenhuma revisão foi substituída automaticamente. Necessária validação humana do responsável técnico.`;
-              } else {
-                statusVerificacao = "VERIFICACAO_NAO_CONCLUSIVA";
-                revisaoOficial = revisaoAtual;
-                mensagem = `A publicação oficial (${revisaoOficial}) não pôde ser comparada conclusivamente com a revisão controlada "${revisaoAtual}". Validação humana exigida.`;
-              }
-            }
-          }
-        } else if (urlAlvo && urlPublicaSegura(urlAlvo)) {
-          // Site público da empresa/cliente ou autoridade: leitura pública,
-          // sem login, sem cookie e sem credencial. Divergência = pendência.
+        if (urlConsulta && urlPublicaSegura(urlConsulta)) {
           try {
             const controller = new AbortController();
-            const timeoutId = setTimeout(() => controller.abort(), 3500);
-            const resp = await fetch(urlAlvo, {
+            const timeoutId = setTimeout(() => controller.abort(), 5000);
+            const resp = await fetch(urlConsulta, {
               signal: controller.signal,
-              headers: { "User-Agent": "QualyGest-SGQ-AeroCompliance/2026 (MRO Technical Monitor)" },
+              headers: { "User-Agent": "QualyQuest-SGQ/2026 (controle de publicacoes tecnicas)" },
             });
             clearTimeout(timeoutId);
-
-            if (resp.ok) {
-              const html = await resp.text();
-              const matchRev = html.match(/Rev(?:isão)?\.?\s*(\d{1,2})/i);
-              if (matchRev && matchRev[1]) {
-                const numStr = matchRev[1].padStart(2, "0");
-                const revEncontrada = `Rev. ${numStr}`;
-                const numAtual = extrairNumeroRev(revisaoAtual);
-                const numEncontrado = parseInt(matchRev[1], 10);
-
-                if (numAtual !== null && numEncontrado > numAtual) {
-                  // Realmente encontrou número posterior e comparável
-                  revisaoOficial = revEncontrada;
-                  extraidoViaWeb = true;
-                  statusVerificacao = "NOVA_REVISAO_IDENTIFICADA";
-                  mensagem = `ATENÇÃO: Constatada possível nova revisão "${revisaoOficial}" na fonte externa (${urlAlvo}). A revisão em uso no QualyGest é "${revisaoAtual}". Validação humana obrigatória antes de qualquer alteração no acervo.`;
-                } else if (numAtual !== null && numEncontrado <= numAtual) {
-                  revisaoOficial = revisaoAtual;
-                  extraidoViaWeb = true;
+            if (!resp.ok) {
+              statusVerificacao = "FONTE_INDISPONIVEL";
+              mensagem = `Fonte (${urlConsulta}) retornou HTTP ${resp.status}. Revisão controlada "${revisaoAtual}" mantida; repetir a verificação.`;
+            } else {
+              const html = (await resp.text()).replace(/<[^>]+>/g, " ");
+              // Só aceita revisão citada perto do código da publicação
+              // (primeiro "Rev." da página é chute, não conferência).
+              const tokenCodigo = codigoNorm.split(/[^A-Z0-9.]+/).filter(Boolean).slice(0, 2).join(" ");
+              const idx = tokenCodigo ? html.toUpperCase().indexOf(tokenCodigo) : -1;
+              const janela = idx >= 0 ? html.slice(idx, idx + 600) : "";
+              const m = janela.match(/(Emenda|Rev(?:isão)?\.?|Edição)\s*(?:n[ºo°]?\s*)?([A-Z]|\d{1,3})/i);
+              if (!m) {
+                statusVerificacao = "VERIFICACAO_NAO_CONCLUSIVA";
+                mensagem = `Fonte (${urlConsulta}) acessada, mas a revisão de "${docItem.codigo}" não foi identificada com segurança no conteúdo. Conferir manualmente e registrar; nada foi alterado.`;
+              } else {
+                revisaoOficial = `${/emenda/i.test(m[1]) ? "Emenda" : "Rev."} ${m[2]}`;
+                extraidoViaWeb = true;
+                const cmp = compararRevisao(revisaoAtual, revisaoOficial);
+                if (cmp === "IGUAL" || cmp === "FONTE_MENOR_OU_IGUAL") {
                   statusVerificacao = "CONFORME";
-                  mensagem = `Fonte externa consultada com sucesso (${urlAlvo}). A revisão em uso "${revisaoAtual}" confere com ou supera o indicativo da fonte.`;
+                  mensagem = `Conferido na fonte (${urlConsulta}): revisão vigente "${revisaoOficial}" confere com o controle ("${revisaoAtual}").`;
+                  revisaoOficial = revisaoAtual;
+                } else if (cmp === "FONTE_MAIOR") {
+                  statusVerificacao = "NOVA_REVISAO_IDENTIFICADA";
+                  mensagem = `Fonte (${urlConsulta}) indica "${revisaoOficial}" e o controle está em "${revisaoAtual}". Divergência virou pendência; nenhuma revisão foi alterada automaticamente.`;
                 } else {
                   statusVerificacao = "VERIFICACAO_NAO_CONCLUSIVA";
+                  mensagem = `Fonte indica "${revisaoOficial}", não comparável com segurança ao controle ("${revisaoAtual}"). Validação humana necessária.`;
                   revisaoOficial = revisaoAtual;
-                  mensagem = `A fonte externa (${urlAlvo}) foi acessada, mas a numeração encontrada (${revEncontrada}) não é conclusivamente comparável com a revisão controlada "${revisaoAtual}".`;
                 }
-              } else {
-                statusVerificacao = "VERIFICACAO_NAO_CONCLUSIVA";
-                revisaoOficial = revisaoAtual;
-                mensagem = `A fonte externa (${urlAlvo}) foi acessada com sucesso, mas não foi possível determinar com segurança qual revisão está publicada no momento. Mantida a revisão controlada "${revisaoAtual}" sem alteração.`;
               }
-            } else {
-              statusVerificacao = "FONTE_INDISPONIVEL";
-              revisaoOficial = revisaoAtual;
-              mensagem = `A fonte externa (${urlAlvo}) retornou código de erro HTTP ${resp.status}. Nenhuma alteração foi realizada na revisão controlada "${revisaoAtual}".`;
             }
           } catch (fetchErr: any) {
             statusVerificacao = "FONTE_INDISPONIVEL";
-            revisaoOficial = revisaoAtual;
-            const detErr = fetchErr.name === "AbortError" ? "tempo limite esgotado (timeout)" : "falha de conexão";
-            mensagem = `A fonte externa (${urlAlvo}) encontra-se indisponível ou inacessível no momento (${detErr}). Mantida a revisão vigente controlada "${revisaoAtual}".`;
+            const detErr = fetchErr.name === "AbortError" ? "tempo limite esgotado" : "falha de conexão";
+            mensagem = `Fonte (${urlConsulta}) indisponível (${detErr}). Revisão controlada "${revisaoAtual}" mantida.`;
           }
         } else {
-          // Documento sem URL externa configurada ou sem catálogo regulatório
-          statusVerificacao = docItem.statusVerificacao || "PENDENTE_VERIFICACAO";
-          revisaoOficial = revisaoAtual;
-          mensagem =
-            docItem.detalhesUltimaVerificacao ||
-            "Documento sem fonte externa pública automatizada vinculada. Pendente mapeamento de fonte oficial.";
+          statusVerificacao = "PENDENTE_VERIFICACAO";
+          mensagem = "Sem endereço público de verificação. Cadastrar a URL da autoridade/empresa ou trocar a fonte para carta/portal restrito.";
         }
 
-        const houveConsultaReal = Boolean(matchReg || (urlAlvo && urlPublicaSegura(urlAlvo)));
+        const houveConsultaReal = Boolean(urlConsulta && urlPublicaSegura(urlConsulta));
         const dataConsultaEfetiva =
           houveConsultaReal && statusVerificacao !== "PENDENTE_VERIFICACAO"
             ? agoraIso
@@ -5369,11 +5226,7 @@ app.post("/api/documentos/verificar-fontes-publicas", async (req, res) => {
           detalhesUltimaVerificacao: mensagem,
           mensagem,
           urlFonteVerificacao: sanitizarUrlFonte(urlOficial || urlAlvo),
-          metodoUtilizado: extraidoViaWeb
-            ? "LEITURA_PUBLICA_ONLINE"
-            : matchReg
-            ? "CATALOGO_REGULATORIO_OFICIAL"
-            : "CONTROLE_INTERNO",
+          metodoUtilizado: extraidoViaWeb ? "LEITURA_PUBLICA_ONLINE" : "LEITURA_PUBLICA_SEM_CONCLUSAO",
           // Divergência/inconclusivo/indisponível vira pendência humana;
           // a revisão controlada nunca é alterada pela rotina.
           pendencia: pendenciaDoStatus(docItem, statusVerificacao as any, revisaoAtual, revisaoOficial),

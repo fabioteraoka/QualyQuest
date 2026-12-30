@@ -17,6 +17,7 @@ import {
   FileText
 } from 'lucide-react';
 import { DocumentoControlado, IdiomaSolicitacao } from '../types';
+import { inferirFonte } from '../services/controleManuais';
 
 // ============================================================================
 // 1. MODAL DE NOTIFICAÇÃO AUTOMATIZADA AO CLIENTE (MANUAIS FORNECIDOS)
@@ -444,66 +445,46 @@ interface ConfigureSourceModalProps {
   onSave: (docId: string, updates: Partial<DocumentoControlado>) => Promise<void>;
 }
 
+// Fonte de verificação em um campo só: a via é inferida do registro
+// (proprietário/cessor) e aqui só se corrige a exceção. Cada via pede
+// apenas o dado que ela usa — nada de contato, instrução ou periodicidade.
 export const ConfigureSourceModal: React.FC<ConfigureSourceModalProps> = ({
   isOpen,
   onClose,
   documento,
   onSave,
 }) => {
-  const [tipoVerificacao, setTipoVerificacao] = useState<'AUTOMATICO' | 'MANUAL'>('MANUAL');
-  const [urlFonte, setUrlFonte] = useState('');
-  const [contatoEmail, setContatoEmail] = useState('');
-  const [contatoNome, setContatoNome] = useState('');
-  const [portalOemUrl, setPortalOemUrl] = useState('');
-  const [instrucoesOem, setInstrucoesOem] = useState('');
-  const [fonteTipo, setFonteTipo] = useState<string>('AUTORIDADE_PUBLICA');
-  const [acessoPortal, setAcessoPortal] = useState<string>('RESTRITO_LOGIN');
-  const [cartaNumero, setCartaNumero] = useState('');
-  const [cartaEmissao, setCartaEmissao] = useState('');
-  const [cartaValidade, setCartaValidade] = useState('');
-  const [cartaPeriodicidade, setCartaPeriodicidade] = useState('');
+  const [fonteTipo, setFonteTipo] = useState<string>('INTERNO');
+  const [url, setUrl] = useState('');
   const [revisaoNaCarta, setRevisaoNaCarta] = useState('');
+  const [cartaValidade, setCartaValidade] = useState('');
   const [isSaving, setIsSaving] = useState(false);
 
   React.useEffect(() => {
     if (documento) {
-      setTipoVerificacao(documento.tipoVerificacao || 'MANUAL');
-      setUrlFonte(documento.urlFonteVerificacao || '');
-      setContatoEmail(documento.contatoClienteEmail || '');
-      setContatoNome(documento.contatoClienteNome || '');
-      setPortalOemUrl(documento.portalClienteUrl || documento.portalFabricanteUrl || '');
-      setInstrucoesOem(documento.portalFabricanteInstrucoes || '');
-      setFonteTipo(documento.fonteTipoVerificacao || (documento.tipoVerificacao === 'AUTOMATICO' ? 'AUTORIDADE_PUBLICA' : 'PORTAL_CLIENTE_RESTRITO'));
-      setAcessoPortal(documento.acessoPortal || 'RESTRITO_LOGIN');
-      setCartaNumero(documento.cartaConcessaoNumero || '');
-      setCartaEmissao(documento.cartaConcessaoDataEmissao || '');
-      setCartaValidade(documento.cartaConcessaoDataValidade || '');
-      setCartaPeriodicidade(documento.cartaConcessaoPeriodicidadeMeses ? String(documento.cartaConcessaoPeriodicidadeMeses) : '');
+      setFonteTipo(inferirFonte(documento));
+      setUrl(documento.urlFonteVerificacao || documento.portalClienteUrl || documento.portalFabricanteUrl || '');
       setRevisaoNaCarta(documento.revisaoNaCartaConcessao || '');
+      setCartaValidade(documento.cartaConcessaoDataValidade || '');
     }
   }, [documento]);
 
   if (!isOpen || !documento) return null;
+
+  const automatica = fonteTipo === 'AUTORIDADE_PUBLICA' || fonteTipo === 'PORTAL_CLIENTE_PUBLICO' || fonteTipo === 'CARTA_CONCESSAO';
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
       setIsSaving(true);
       await onSave(documento.id, {
-        tipoVerificacao: fonteTipo === 'AUTORIDADE_PUBLICA' || fonteTipo === 'PORTAL_CLIENTE_PUBLICO' ? 'AUTOMATICO' : 'MANUAL',
         fonteTipoVerificacao: fonteTipo as any,
-        acessoPortal: acessoPortal as any,
-        urlFonteVerificacao: urlFonte.trim(),
-        contatoClienteEmail: contatoEmail.trim(),
-        contatoClienteNome: contatoNome.trim(),
-        portalClienteUrl: portalOemUrl.trim(),
-        portalFabricanteUrl: portalOemUrl.trim(),
-        portalFabricanteInstrucoes: instrucoesOem.trim(),
-        cartaConcessaoNumero: cartaNumero.trim() || undefined,
-        cartaConcessaoDataEmissao: cartaEmissao || undefined,
-        cartaConcessaoDataValidade: cartaValidade || undefined,
-        cartaConcessaoPeriodicidadeMeses: cartaPeriodicidade ? Number(cartaPeriodicidade) : undefined,
-        revisaoNaCartaConcessao: revisaoNaCarta.trim() || undefined,
+        tipoVerificacao: automatica ? 'AUTOMATICO' : 'MANUAL',
+        urlFonteVerificacao: automatica && fonteTipo !== 'CARTA_CONCESSAO' ? url.trim() : documento.urlFonteVerificacao,
+        portalClienteUrl: fonteTipo === 'PORTAL_CLIENTE_RESTRITO' ? url.trim() : documento.portalClienteUrl,
+        acessoPortal: fonteTipo === 'PORTAL_CLIENTE_RESTRITO' ? 'RESTRITO_LOGIN' : fonteTipo === 'PORTAL_CLIENTE_PUBLICO' ? 'PUBLICO' : documento.acessoPortal,
+        revisaoNaCartaConcessao: fonteTipo === 'CARTA_CONCESSAO' ? revisaoNaCarta.trim() || undefined : documento.revisaoNaCartaConcessao,
+        cartaConcessaoDataValidade: fonteTipo === 'CARTA_CONCESSAO' ? cartaValidade || undefined : documento.cartaConcessaoDataValidade,
       });
       onClose();
     } catch (err: any) {
@@ -514,215 +495,67 @@ export const ConfigureSourceModal: React.FC<ConfigureSourceModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
       <div className="bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl max-w-lg w-full p-6 space-y-4 text-white">
         <div className="flex items-center justify-between border-b border-slate-800 pb-3">
           <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-lg bg-sky-500/20 text-sky-400">
-              <Globe className="w-5 h-5" />
-            </div>
+            <div className="p-2 rounded-lg bg-sky-500/20 text-sky-400"><Globe className="w-5 h-5" /></div>
             <div>
-              <h3 className="font-bold text-base text-white">Configurar Automação & Fonte</h3>
+              <h3 className="font-bold text-base text-white">Fonte de verificação</h3>
               <p className="text-xs text-slate-400">{documento.codigo} — {documento.titulo}</p>
             </div>
           </div>
-          <button onClick={onClose} className="text-slate-400 hover:text-white">
-            <X className="w-5 h-5" />
-          </button>
+          <button onClick={onClose} className="text-slate-400 hover:text-white"><X className="w-5 h-5" /></button>
         </div>
-
         <form onSubmit={handleSave} className="space-y-4 text-xs">
-          {/* Status de Automação (AUTOMÁTICO vs MANUAL) */}
           <div>
-            <label className="block font-semibold text-slate-300 mb-1.5">Classificação do Método de Verificação:</label>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => setTipoVerificacao('AUTOMATICO')}
-                className={`p-3 rounded-xl border text-left flex flex-col gap-1 transition-all ${
-                  tipoVerificacao === 'AUTOMATICO'
-                    ? 'bg-blue-600/20 border-blue-500 text-white'
-                    : 'bg-slate-950 border-slate-800 text-slate-400 hover:border-slate-700'
-                }`}
-              >
-                <div className="flex items-center gap-1.5 font-bold text-blue-400">
-                  <Bot className="w-4 h-4" />
-                  <span>AUTOMÁTICO</span>
-                </div>
-                <span className="text-[11px] text-slate-300">
-                  Scraping / Consulta direta a sites públicos (ANAC, FAA, DOU)
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setTipoVerificacao('MANUAL')}
-                className={`p-3 rounded-xl border text-left flex flex-col gap-1 transition-all ${
-                  tipoVerificacao === 'MANUAL'
-                    ? 'bg-amber-600/20 border-amber-500 text-white'
-                    : 'bg-slate-950 border-slate-800 text-slate-400 hover:border-slate-700'
-                }`}
-              >
-                <div className="flex items-center gap-1.5 font-bold text-amber-400">
-                  <UserCheck className="w-4 h-4" />
-                  <span>MANUAL</span>
-                </div>
-                <span className="text-[11px] text-slate-300">
-                  Depende de ação humana, portal do cliente ou credencial de fabricante
-                </span>
-              </button>
-            </div>
-          </div>
-
-          {/* Mapeamento de Fonte (URL) */}
-          <div>
-            <label className="block font-semibold text-slate-300 mb-1">
-              URL / Localizador de Verificação:
-            </label>
-            <input
-              type="url"
-              value={urlFonte}
-              onChange={(e) => setUrlFonte(e.target.value)}
-              placeholder="https://www.anac.gov.br/... ou https://fornecedores..."
-              className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-xs text-white focus:outline-none focus:border-sky-500"
-            />
-          </div>
-
-          {/* Tipo de fonte: autoridade, site da empresa, portal restrito ou carta */}
-          <div>
-            <label className="block font-semibold text-slate-300 mb-1">Fonte de verificação:</label>
-            <select
-              value={fonteTipo}
-              onChange={(e) => setFonteTipo(e.target.value)}
-              className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-xs text-white"
-            >
-              <option value="AUTORIDADE_PUBLICA">Autoridade pública (ANAC / FAA / EASA) — leitura automática</option>
-              <option value="PORTAL_CLIENTE_PUBLICO">Site público da empresa/cliente — leitura automática</option>
-              <option value="PORTAL_CLIENTE_RESTRITO">Portal restrito da empresa — conferência humana (sem credencial aqui)</option>
-              <option value="CARTA_CONCESSAO">Carta / termo de concessão do cliente</option>
+            <label className="block font-semibold text-slate-300 mb-1">Como a revisão é conferida:</label>
+            <select value={fonteTipo} onChange={(e) => setFonteTipo(e.target.value)}
+              className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-xs text-white">
+              <option value="AUTORIDADE_PUBLICA">Site da autoridade (ANAC/FAA/EASA) — automático</option>
+              <option value="PORTAL_CLIENTE_PUBLICO">Site público da empresa — automático</option>
+              <option value="CARTA_CONCESSAO">Carta/termo de concessão do cliente — automático</option>
+              <option value="PORTAL_CLIENTE_RESTRITO">Portal restrito da empresa — conferência de quem tem login</option>
               <option value="INTERNO">Documento interno Impacto</option>
             </select>
             <p className="text-[11px] text-slate-400 mt-1">
-              Nunca cole senha, token ou código de acesso neste cadastro. Portal restrito é conferido
-              pela pessoa autorizada, com o login dela; divergência vira pendência, nada é alterado sozinho.
+              Verificação mensal automática nas vias públicas e na carta.
+              Divergência vira pendência; nada é alterado sozinho.
+              Nunca cole senha ou código de acesso aqui.
             </p>
           </div>
-
-          {(fonteTipo === 'PORTAL_CLIENTE_RESTRITO' || fonteTipo === 'PORTAL_CLIENTE_PUBLICO') && (
+          {(fonteTipo === 'AUTORIDADE_PUBLICA' || fonteTipo === 'PORTAL_CLIENTE_PUBLICO' || fonteTipo === 'PORTAL_CLIENTE_RESTRITO') && (
+            <div>
+              <label className="block text-[11px] text-slate-400 mb-1">
+                {fonteTipo === 'PORTAL_CLIENTE_RESTRITO' ? 'Endereço do portal (só o endereço):' : 'Endereço da página oficial (vazio = localizar pelo código):'}
+              </label>
+              <input type="url" value={url} onChange={(e) => setUrl(e.target.value)}
+                placeholder="https://..."
+                className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-xs text-white" />
+            </div>
+          )}
+          {fonteTipo === 'CARTA_CONCESSAO' && (
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <label className="block text-[11px] text-slate-400 mb-1">Endereço do portal da empresa:</label>
-                <input type="url" value={portalOemUrl} onChange={(e) => setPortalOemUrl(e.target.value)}
-                  placeholder="https://portal.cliente.com/..."
+                <label className="block text-[11px] text-slate-400 mb-1">Revisão escrita na carta:</label>
+                <input type="text" value={revisaoNaCarta} onChange={(e) => setRevisaoNaCarta(e.target.value)}
+                  placeholder="Ex: Rev. 06"
                   className="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded text-xs text-white" />
               </div>
               <div>
-                <label className="block text-[11px] text-slate-400 mb-1">Acesso:</label>
-                <select value={acessoPortal} onChange={(e) => setAcessoPortal(e.target.value)}
-                  className="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded text-xs text-white">
-                  <option value="PUBLICO">Público, sem login</option>
-                  <option value="RESTRITO_LOGIN">Restrito, com login</option>
-                  <option value="RESTRITO_MFA">Restrito, login + MFA/popup</option>
-                </select>
+                <label className="block text-[11px] text-slate-400 mb-1">Validade da carta:</label>
+                <input type="date" value={cartaValidade} onChange={(e) => setCartaValidade(e.target.value)}
+                  className="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded text-xs text-white" />
               </div>
             </div>
           )}
-
-          {fonteTipo === 'CARTA_CONCESSAO' && (
-            <div className="p-3 bg-slate-950 rounded-xl border border-slate-800 space-y-3">
-              <div className="font-semibold text-sky-300">Carta / termo de concessão</div>
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block text-[11px] text-slate-400 mb-1">Número da carta/termo:</label>
-                  <input type="text" value={cartaNumero} onChange={(e) => setCartaNumero(e.target.value)}
-                    className="w-full px-2.5 py-1.5 bg-slate-900 border border-slate-700 rounded text-xs text-white" />
-                </div>
-                <div>
-                  <label className="block text-[11px] text-slate-400 mb-1">Revisão escrita na carta:</label>
-                  <input type="text" value={revisaoNaCarta} onChange={(e) => setRevisaoNaCarta(e.target.value)}
-                    placeholder="Ex: Rev. 06"
-                    className="w-full px-2.5 py-1.5 bg-slate-900 border border-slate-700 rounded text-xs text-white" />
-                </div>
-                <div>
-                  <label className="block text-[11px] text-slate-400 mb-1">Data de emissão:</label>
-                  <input type="date" value={cartaEmissao} onChange={(e) => setCartaEmissao(e.target.value)}
-                    className="w-full px-2.5 py-1.5 bg-slate-900 border border-slate-700 rounded text-xs text-white" />
-                </div>
-                <div>
-                  <label className="block text-[11px] text-slate-400 mb-1">Validade:</label>
-                  <input type="date" value={cartaValidade} onChange={(e) => setCartaValidade(e.target.value)}
-                    className="w-full px-2.5 py-1.5 bg-slate-900 border border-slate-700 rounded text-xs text-white" />
-                </div>
-                <div>
-                  <label className="block text-[11px] text-slate-400 mb-1">Periodicidade (meses, se renova):</label>
-                  <input type="number" min="1" value={cartaPeriodicidade} onChange={(e) => setCartaPeriodicidade(e.target.value)}
-                    placeholder="Ex: 1, 3, 12"
-                    className="w-full px-2.5 py-1.5 bg-slate-900 border border-slate-700 rounded text-xs text-white" />
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Se for MANUAL, campos de cliente e OEM */}
-          {tipoVerificacao === 'MANUAL' && (
-            <div className="p-3 bg-slate-950 rounded-xl border border-slate-800 space-y-3">
-              <div className="font-semibold text-amber-300 flex items-center gap-1.5">
-                <FileText className="w-4 h-4" />
-                <span>Tratativas para Verificação Manual</span>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block text-[11px] text-slate-400 mb-1">Ponto Focal do Cliente (Nome):</label>
-                  <input
-                    type="text"
-                    value={contatoNome}
-                    onChange={(e) => setContatoNome(e.target.value)}
-                    placeholder="Ex: Carlos (Engenharia)"
-                    className="w-full px-2.5 py-1.5 bg-slate-900 border border-slate-700 rounded text-xs text-white"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] text-slate-400 mb-1">E-mail para Solicitações:</label>
-                  <input
-                    type="email"
-                    value={contatoEmail}
-                    onChange={(e) => setContatoEmail(e.target.value)}
-                    placeholder="techrecords@cliente.com"
-                    className="w-full px-2.5 py-1.5 bg-slate-900 border border-slate-700 rounded text-xs text-white"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-[11px] text-slate-400 mb-1">Portal / Instruções do Fabricante (OEM):</label>
-                <input
-                  type="text"
-                  value={instrucoesOem}
-                  onChange={(e) => setInstrucoesOem(e.target.value)}
-                  placeholder="Ex: Acesso via MyBoeingFleet com 2FA corporativo"
-                  className="w-full px-2.5 py-1.5 bg-slate-900 border border-slate-700 rounded text-xs text-white"
-                />
-              </div>
-            </div>
-          )}
-
-          {/* Botões */}
           <div className="pt-2 flex items-center justify-end gap-2 border-t border-slate-800">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg font-medium"
-            >
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              disabled={isSaving}
-              className="px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg font-bold flex items-center gap-1.5 disabled:opacity-50"
-            >
+            <button type="button" onClick={onClose}
+              className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg font-medium">Cancelar</button>
+            <button type="submit" disabled={isSaving}
+              className="px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg font-bold flex items-center gap-1.5 disabled:opacity-50">
               <CheckCircle2 className="w-4 h-4" />
-              <span>{isSaving ? 'Salvando...' : 'Salvar Configuração'}</span>
+              <span>{isSaving ? 'Salvando...' : 'Salvar'}</span>
             </button>
           </div>
         </form>

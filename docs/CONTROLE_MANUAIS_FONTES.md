@@ -25,15 +25,18 @@ nunca altera a revisão controlada e nunca guarda credencial.**
 
 ## Cadastro
 
-Em **Controle de Manuais & Publicações → Configurar Automação & Fonte**,
-escolher a fonte e preencher:
+A via é **inferida do registro** (proprietário/cessor): Avion/Placar/
+Braspress → carta; CMA/Kalitta/euroAtlantic/Korean/fabricantes → portal
+restrito; ANAC/FAA/EASA → autoridade; Impacto → interno. Só se corrige a
+exceção em **Fonte de verificação**, com um campo por via: URL da página
+(vazio = localizar pelo código) ou revisão + validade da carta.
 
-- Autoridade/site público: URL da página oficial.
-- Portal restrito: endereço do portal + tipo de acesso (login ou login+MFA)
-  + ponto focal do cliente.
-- Carta de concessão: número, revisão escrita na carta, emissão, validade
-  e periodicidade de renovação (meses), quando houver.
+Verificação mensal automática ao abrir o controle (vias públicas e
+cartas). Conforme só com conferência real registrada; sem conferência o
+estado é "a verificar" e aparece no anexo do relatório F 001-02-1.
 
-Código: `src/services/fontesVerificacao.ts` (regras),
+Código: `src/services/controleManuais.ts` (princípio único),
+`src/services/fontesVerificacao.ts` (regras por via),
 `POST /api/documentos/verificar-fontes-publicas` (rotina),
-`scripts/test_fontes_verificacao.ts` (teste).
+`scripts/test_controle_manuais.ts` e `scripts/test_fontes_verificacao.ts`.
+Análise completa: `docs/CONTROLE_MANUAIS_ANALISE.md`.

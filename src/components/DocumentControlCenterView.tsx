@@ -108,6 +108,7 @@ import {
   RelatorioVerificacaoLoteIA,
 } from '../services/manualsCrossCheckService';
 import { ClientFleetDocumentControlView } from './ClientFleetDocumentControlView';
+import { linhaF001021, verificacaoDevida, verificacaoAutomatica } from '../services/controleManuais';
 import { INITIAL_CLIENTS } from '../data/initialClientRequirements';
 
 /**
@@ -463,20 +464,14 @@ export const DocumentControlCenterView: React.FC<DocumentControlCenterViewProps>
   // Estados de Governança Documental (Edição, Inativação, Reativação, Exclusão Segura)
   const [docToEdit, setDocToEdit] = useState<DocumentoControlado | null>(null);
   const [isEditDocModalOpen, setIsEditDocModalOpen] = useState(false);
+  // Registro mínimo F 001-02-1: título, proprietário, cessor, revisão, data.
+  // Categoria/emissor/datas de vigência são derivados na gravação.
   const [editDocForm, setEditDocForm] = useState({
     titulo: '',
-    categoria: 'DOCUMENTO_INTERNO' as CategoriaDocumental,
-    emissor: '',
-    responsavelNome: '',
+    proprietario: '',
+    cessor: '',
     numeroRevisao: '',
     dataRevisao: '',
-    dataAprovacao: '',
-    dataVigencia: '',
-    dataProximaRevisao: '',
-    proprietario: '',
-    assessor: '',
-    exigeEvidenciaLeitura: false,
-    aplicabilidadePadrao: '',
   });
 
   const [docToInactivate, setDocToInactivate] = useState<DocumentoControlado | null>(null);
@@ -506,20 +501,13 @@ export const DocumentControlCenterView: React.FC<DocumentControlCenterViewProps>
       revisoes.find((r) => r.id === doc.revisaoVigenteId) ||
       revisoes.find((r) => (r.documentoId === doc.id || r.codigoDocumento === doc.codigo) && r.statusCicloVida === 'VIGENTE');
 
+    const linha = linhaF001021(doc);
     setEditDocForm({
-      titulo: doc.titulo,
-      categoria: doc.categoria,
-      emissor: doc.emissor,
-      responsavelNome: doc.responsavelNome || '',
-      numeroRevisao: doc.numeroRevisao || doc.revisaoVigenteNumero || revVigente?.numeroRevisao || '',
-      dataRevisao: doc.dataRevisao || revVigente?.dataEmissao || '',
-      dataAprovacao: doc.dataAprovacao || revVigente?.dataAprovacao || '',
-      dataVigencia: doc.dataVigencia || revVigente?.dataEntradaVigor || '',
-      dataProximaRevisao: doc.dataProximaRevisao || doc.proximaVerificacaoExterna || '',
-      proprietario: doc.proprietario || doc.proprietarioCessor || '',
-      assessor: doc.assessor || '',
-      exigeEvidenciaLeitura: !!doc.exigeEvidenciaLeitura,
-      aplicabilidadePadrao: doc.aplicabilidadePadrao || '',
+      titulo: linha.titulo,
+      proprietario: linha.proprietario,
+      cessor: linha.cessor,
+      numeroRevisao: linha.revisao || revVigente?.numeroRevisao || '',
+      dataRevisao: linha.dataRevisao || revVigente?.dataEmissao || '',
     });
     setIsEditDocModalOpen(true);
   };
@@ -532,29 +520,24 @@ export const DocumentControlCenterView: React.FC<DocumentControlCenterViewProps>
       setIsSubmittingDocAction(true);
       const numRevClean = editDocForm.numeroRevisao.trim();
       const dataRevClean = editDocForm.dataRevisao.trim();
-      const dataAprovClean = editDocForm.dataAprovacao.trim();
-      const dataVigClean = editDocForm.dataVigencia.trim();
-      const dataProxRevClean = editDocForm.dataProximaRevisao.trim();
+      const dataAprovClean = docToEdit.dataAprovacao || '';
+      const dataVigClean = docToEdit.dataVigencia || dataRevClean;
       const propClean = editDocForm.proprietario.trim();
-      const assessorClean = editDocForm.assessor.trim();
+      const cessorClean = editDocForm.cessor.trim();
 
       const updatedDoc: DocumentoControlado = {
         ...docToEdit,
         titulo: editDocForm.titulo.trim(),
-        categoria: editDocForm.categoria,
-        emissor: editDocForm.emissor.trim(),
-        responsavelNome: editDocForm.responsavelNome.trim(),
+        // Derivados do registro mínimo; demais campos ficam como estavam.
+        emissor: propClean || docToEdit.emissor,
+        clienteNome: cessorClean || undefined,
         numeroRevisao: numRevClean || undefined,
         revisaoVigenteNumero: numRevClean || docToEdit.revisaoVigenteNumero,
         dataRevisao: dataRevClean || undefined,
-        dataAprovacao: dataAprovClean || undefined,
         dataVigencia: dataVigClean || undefined,
-        dataProximaRevisao: dataProxRevClean || undefined,
         proprietario: propClean || undefined,
+        cessor: cessorClean || undefined,
         proprietarioCessor: propClean || docToEdit.proprietarioCessor,
-        assessor: assessorClean || undefined,
-        exigeEvidenciaLeitura: editDocForm.exigeEvidenciaLeitura,
-        aplicabilidadePadrao: editDocForm.aplicabilidadePadrao,
         atualizadoEm: new Date().toISOString(),
       };
 
@@ -831,7 +814,7 @@ export const DocumentControlCenterView: React.FC<DocumentControlCenterViewProps>
   };
 
   // Handlers do Módulo de Verificação Automática vs Manual & Relatório de Conformidade
-  const handleVerificarFontesPublicas = async () => {
+  const handleVerificarFontesPublicas = async (docsAlvo?: DocumentoControlado[]) => {
     try {
       setIsVerifyingUpdates(true);
       const res = await fetch('/api/documentos/verificar-fontes-publicas', {
@@ -839,7 +822,7 @@ export const DocumentControlCenterView: React.FC<DocumentControlCenterViewProps>
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           organizationId,
-          documentos,
+          documentos: docsAlvo && docsAlvo.length > 0 ? docsAlvo : documentos,
         }),
       });
 
@@ -1263,6 +1246,21 @@ export const DocumentControlCenterView: React.FC<DocumentControlCenterViewProps>
       setIsRagLoading(false);
     }, 600);
   };
+
+  // Automação mensal: ao abrir o controle, confere sozinho o que está
+  // devido (site público da autoridade/empresa e cartas). Portal restrito
+  // não entra: vira pendência para quem tem o login. Uma vez por sessão.
+  const verificacaoAutomaticaFeita = React.useRef(false);
+  useEffect(() => {
+    if (verificacaoAutomaticaFeita.current || !documentos || documentos.length === 0) return;
+    const devidos = documentos.filter((d) => verificacaoAutomatica(d) && verificacaoDevida(d));
+    if (devidos.length === 0) return;
+    verificacaoAutomaticaFeita.current = true;
+    handleVerificarFontesPublicas(devidos).catch(() => {
+      verificacaoAutomaticaFeita.current = false;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [documentos]);
 
   // Verificação Real de Fonte Homologada (Sem simulação e sem documentos fictícios)
   const handleVerificarFonte = async (fonte: FonteExternaControlada) => {
@@ -5433,233 +5431,56 @@ export const DocumentControlCenterView: React.FC<DocumentControlCenterViewProps>
             </div>
 
             <form onSubmit={handleSaveEditDoc} className="space-y-4 text-xs overflow-y-auto pr-1">
-              {/* Alerta de Governança e Rastreabilidade */}
-              <div className="p-3 bg-sky-950/30 border border-sky-500/30 rounded-xl text-sky-200 text-[11px] leading-relaxed flex items-start gap-2">
-                <ShieldCheck className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
+              <p className="text-[11px] text-slate-400 leading-relaxed">
+                Registro mínimo do F 001-02-1. A fonte de verificação é inferida
+                do proprietário/cessor e conferida automaticamente todo mês;
+                divergência vira pendência, nunca alteração automática.
+              </p>
+              <div>
+                <label className="block text-slate-300 mb-1 font-semibold">Título *</label>
+                <input type="text" required value={editDocForm.titulo}
+                  onChange={(e) => setEditDocForm({ ...editDocForm, titulo: e.target.value })}
+                  className="w-full p-2 bg-slate-900 border border-slate-700 rounded text-white focus:outline-none focus:border-sky-500" />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <strong>Controle de Metadados e Revisão Vigente:</strong> As alterações salvas atualizam os dados do documento no Acervo, no Audit Trail e alimentam o Motor de Conhecimento Temporal para responder auditorias e fiscalizações ANAC.
+                  <label className="block text-slate-300 mb-1 font-semibold">Proprietário *</label>
+                  <input type="text" required value={editDocForm.proprietario}
+                    onChange={(e) => setEditDocForm({ ...editDocForm, proprietario: e.target.value })}
+                    placeholder="Ex: ANAC, BOEING, IMPACTO"
+                    className="w-full p-2 bg-slate-900 border border-slate-700 rounded text-white focus:outline-none focus:border-sky-500" />
+                </div>
+                <div>
+                  <label className="block text-slate-300 mb-1 font-semibold">Cessor (cliente, se houver)</label>
+                  <input type="text" value={editDocForm.cessor}
+                    onChange={(e) => setEditDocForm({ ...editDocForm, cessor: e.target.value })}
+                    placeholder="Ex: Avion Express, Kalitta"
+                    className="w-full p-2 bg-slate-900 border border-slate-700 rounded text-white focus:outline-none focus:border-sky-500" />
+                </div>
+                <div>
+                  <label className="block text-slate-300 mb-1 font-semibold">Revisão vigente *</label>
+                  <input type="text" required value={editDocForm.numeroRevisao}
+                    onChange={(e) => setEditDocForm({ ...editDocForm, numeroRevisao: e.target.value })}
+                    placeholder="Ex: Rev. 06, Emenda 09"
+                    className="w-full p-2 bg-slate-900 border border-slate-700 rounded text-white font-mono focus:outline-none focus:border-sky-500" />
+                </div>
+                <div>
+                  <label className="block text-slate-300 mb-1 font-semibold">Data da revisão *</label>
+                  <input type="date" required value={editDocForm.dataRevisao}
+                    onChange={(e) => setEditDocForm({ ...editDocForm, dataRevisao: e.target.value })}
+                    className="w-full p-2 bg-slate-900 border border-slate-700 rounded text-white font-mono focus:outline-none focus:border-sky-500" />
                 </div>
               </div>
-
-              {/* Seção 1: Identificação Básica */}
-              <div className="space-y-3 bg-slate-950/60 p-3.5 rounded-xl border border-slate-800">
-                <span className="text-[11px] uppercase font-bold text-slate-400 block tracking-wider">
-                  1. Identificação Geral do Documento
-                </span>
-
-                <div>
-                  <label className="block text-slate-300 mb-1 font-semibold">Título do Documento *</label>
-                  <input
-                    type="text"
-                    value={editDocForm.titulo}
-                    onChange={(e) => setEditDocForm({ ...editDocForm, titulo: e.target.value })}
-                    required
-                    className="w-full p-2 bg-slate-900 border border-slate-700 rounded text-white focus:outline-none focus:border-sky-500"
-                  />
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-slate-300 mb-1 font-semibold">Categoria *</label>
-                    <select
-                      value={editDocForm.categoria}
-                      onChange={(e) =>
-                        setEditDocForm({ ...editDocForm, categoria: e.target.value as CategoriaDocumental })
-                      }
-                      className="w-full p-2 bg-slate-900 border border-slate-700 rounded text-white focus:outline-none focus:border-sky-500"
-                    >
-                      <option value="DOCUMENTO_INTERNO">Manual / Procedimento Interno</option>
-                      <option value="DOCUMENTO_AUTORIDADE">Norma de Autoridade (ANAC/FAA/EASA)</option>
-                      <option value="DOCUMENTO_FABRICANTE">Manual de Fabricante (CMM/AMM/SB/AD)</option>
-                      <option value="DOCUMENTO_CLIENTE">Especificação Técnica de Cliente</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-slate-300 mb-1 font-semibold">Emissor / Fonte *</label>
-                    <input
-                      type="text"
-                      value={editDocForm.emissor}
-                      onChange={(e) => setEditDocForm({ ...editDocForm, emissor: e.target.value })}
-                      required
-                      placeholder="Ex: Impacto Aviation MRO, ANAC, BOEING"
-                      className="w-full p-2 bg-slate-900 border border-slate-700 rounded text-white focus:outline-none focus:border-sky-500"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-slate-300 mb-1 font-semibold">
-                      Proprietário do Documento (OEM / Governança)
-                    </label>
-                    <input
-                      type="text"
-                      value={editDocForm.proprietario}
-                      onChange={(e) => setEditDocForm({ ...editDocForm, proprietario: e.target.value })}
-                      placeholder="Ex: IMPACTO, BOEING, AIRBUS, ANAC"
-                      className="w-full p-2 bg-slate-900 border border-slate-700 rounded text-white focus:outline-none focus:border-sky-500"
-                    />
-                    <span className="text-[10px] text-slate-500">Pessoa ou órgão responsável pela governança da publicação</span>
-                  </div>
-
-                  <div>
-                    <label className="block text-slate-300 mb-1 font-semibold">
-                      Assessor do Documento (Análise Documental)
-                    </label>
-                    <input
-                      type="text"
-                      value={editDocForm.assessor}
-                      onChange={(e) => setEditDocForm({ ...editDocForm, assessor: e.target.value })}
-                      placeholder="Ex: Eng. Paulo Okubo, Mariana Silva"
-                      className="w-full p-2 bg-slate-900 border border-slate-700 rounded text-white focus:outline-none focus:border-sky-500"
-                    />
-                    <span className="text-[10px] text-slate-500">Pessoa responsável pela assessoria técnica (independente do proprietário)</span>
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-slate-300 mb-1 font-semibold">Responsável Técnico / Gestor</label>
-                  <input
-                    type="text"
-                    value={editDocForm.responsavelNome}
-                    onChange={(e) => setEditDocForm({ ...editDocForm, responsavelNome: e.target.value })}
-                    placeholder="Ex: Engenharia de Manutenção / Gestor da Qualidade"
-                    className="w-full p-2 bg-slate-900 border border-slate-700 rounded text-white focus:outline-none focus:border-sky-500"
-                  />
-                </div>
-              </div>
-
-              {/* Seção 2: Revisão Vigente e Vigência Temporal */}
-              <div className="space-y-3 bg-slate-950/80 p-4 rounded-xl border border-sky-500/30">
-                <div className="flex items-center justify-between border-b border-slate-800 pb-2">
-                  <span className="text-xs font-bold text-sky-400 flex items-center gap-1.5 uppercase tracking-wide">
-                    <Calendar className="w-4 h-4 text-sky-400" />
-                    2. Revisão Vigente & Vigência Temporal
-                  </span>
-                  <span className="text-[10px] text-emerald-400 font-mono font-semibold bg-emerald-950/50 px-2 py-0.5 rounded border border-emerald-500/30">
-                    Sincronia com Motor Temporal
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-slate-200 mb-1 font-semibold">
-                      Número da Revisão Vigente *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      value={editDocForm.numeroRevisao}
-                      onChange={(e) => setEditDocForm({ ...editDocForm, numeroRevisao: e.target.value })}
-                      placeholder="Ex: Rev. 08, Emenda 09, Edição 2"
-                      className="w-full p-2 bg-slate-900 border border-slate-700 rounded text-emerald-400 font-mono font-bold focus:outline-none focus:border-emerald-500"
-                    />
-                    <span className="text-[10px] text-slate-400">Número da revisão atualmente em vigor</span>
-                  </div>
-
-                  <div>
-                    <label className="block text-slate-200 mb-1 font-semibold">
-                      Data da Revisão *
-                    </label>
-                    <input
-                      type="date"
-                      required
-                      value={editDocForm.dataRevisao}
-                      onChange={(e) => setEditDocForm({ ...editDocForm, dataRevisao: e.target.value })}
-                      className="w-full p-2 bg-slate-900 border border-slate-700 rounded text-white font-mono focus:outline-none focus:border-sky-500"
-                    />
-                    <span className="text-[10px] text-slate-400">Data oficial emitida pelo fabricante/autoridade para a revisão</span>
-                  </div>
-
-                  <div>
-                    <label className="block text-slate-200 mb-1 font-semibold">
-                      Data de Início da Vigência *
-                    </label>
-                    <input
-                      type="date"
-                      required
-                      value={editDocForm.dataVigencia}
-                      onChange={(e) => setEditDocForm({ ...editDocForm, dataVigencia: e.target.value })}
-                      className="w-full p-2 bg-slate-900 border border-slate-700 rounded text-white font-mono focus:outline-none focus:border-emerald-500"
-                    />
-                    <span className="text-[10px] text-slate-400">Data a partir da qual a revisão passou a ser legalmente exigível</span>
-                  </div>
-
-                  <div>
-                    <label className="block text-slate-200 mb-1 font-semibold">
-                      Data de Aprovação Técnica
-                    </label>
-                    <input
-                      type="date"
-                      value={editDocForm.dataAprovacao}
-                      onChange={(e) => setEditDocForm({ ...editDocForm, dataAprovacao: e.target.value })}
-                      className="w-full p-2 bg-slate-900 border border-slate-700 rounded text-white font-mono focus:outline-none focus:border-sky-500"
-                    />
-                    <span className="text-[10px] text-slate-400">Data da homologação/aprovação formal no SGQ</span>
-                  </div>
-
-                  <div className="sm:col-span-2">
-                    <label className="block text-slate-200 mb-1 font-semibold">
-                      Data Prevista para Próxima Revisão
-                    </label>
-                    <input
-                      type="date"
-                      value={editDocForm.dataProximaRevisao}
-                      onChange={(e) => setEditDocForm({ ...editDocForm, dataProximaRevisao: e.target.value })}
-                      className="w-full sm:w-1/2 p-2 bg-slate-900 border border-slate-700 rounded text-white font-mono focus:outline-none focus:border-sky-500"
-                    />
-                    <span className="text-[10px] text-slate-400 block mt-0.5">Prazo regulamentar de revalidação periódica</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Seção 3: Aplicabilidade & Evidências */}
-              <div className="space-y-3 bg-slate-950/60 p-3.5 rounded-xl border border-slate-800">
-                <span className="text-[11px] uppercase font-bold text-slate-400 block tracking-wider">
-                  3. Aplicabilidade & Evidências de Leitura
-                </span>
-
-                <div>
-                  <label className="block text-slate-300 mb-1 font-semibold">Aplicabilidade Padrão</label>
-                  <input
-                    type="text"
-                    value={typeof editDocForm.aplicabilidadePadrao === 'string' ? editDocForm.aplicabilidadePadrao : ''}
-                    onChange={(e) => setEditDocForm({ ...editDocForm, aplicabilidadePadrao: e.target.value })}
-                    placeholder="Ex: Todas as frotas Caravan 208B ou Linha de Motores PT6A"
-                    className="w-full p-2 bg-slate-900 border border-slate-700 rounded text-white focus:outline-none focus:border-sky-500"
-                  />
-                </div>
-
-                <div className="pt-1">
-                  <label className="flex items-center gap-2 cursor-pointer select-none text-slate-300">
-                    <input
-                      type="checkbox"
-                      checked={editDocForm.exigeEvidenciaLeitura}
-                      onChange={(e) => setEditDocForm({ ...editDocForm, exigeEvidenciaLeitura: e.target.checked })}
-                      className="rounded bg-slate-950 border-slate-700 text-sky-600 focus:ring-sky-500"
-                    />
-                    <span>Exige evidência formal de leitura e confirmação pelos mecânicos/técnicos</span>
-                  </label>
-                </div>
-              </div>
-
               <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-800 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setIsEditDocModalOpen(false)}
+                <button type="button" onClick={() => setIsEditDocModalOpen(false)}
                   disabled={isSubmittingDocAction}
-                  className="px-4 py-2 rounded-lg bg-slate-800 text-slate-300 hover:bg-slate-700 font-medium transition cursor-pointer"
-                >
+                  className="px-4 py-2 rounded-lg bg-slate-800 text-slate-300 hover:bg-slate-700 font-medium transition cursor-pointer">
                   Cancelar
                 </button>
-                <button
-                  type="submit"
-                  disabled={isSubmittingDocAction}
-                  className="px-5 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold flex items-center gap-2 shadow-md shadow-sky-600/20 transition cursor-pointer"
-                >
+                <button type="submit" disabled={isSubmittingDocAction}
+                  className="px-5 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold flex items-center gap-2 transition cursor-pointer">
                   <Save className="w-4 h-4" />
-                  {isSubmittingDocAction ? <span>Salvando no SGQ...</span> : <span>Salvar Alterações</span>}
+                  {isSubmittingDocAction ? <span>Salvando...</span> : <span>Salvar</span>}
                 </button>
               </div>
             </form>

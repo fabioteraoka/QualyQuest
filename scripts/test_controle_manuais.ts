@@ -1,0 +1,56 @@
+// Teste do princípio único do controle de manuais (sem rede).
+import assert from 'node:assert';
+import {
+  linhaF001021, inferirFonte, verificacaoAutomatica, verificacaoDevida,
+  situacaoControle, relatorioF001021, csvF001021,
+} from '../src/services/controleManuais.ts';
+
+// 6 colunas com fallback único; cessor separado do proprietário
+let l = linhaF001021({ codigo: 'MEL', titulo: 'MEL A320', proprietario: 'AIRBUS', cessor: 'Avion Express', numeroRevisao: 'Rev. 06', dataRevisao: '2026-12-02' });
+assert.deepEqual(l, { publicacao: 'MEL', titulo: 'MEL A320', proprietario: 'AIRBUS', cessor: 'Avion Express', revisao: 'Rev. 06', dataRevisao: '2026-12-02' });
+l = linhaF001021({ codigo: 'MOMQ', titulo: 'MOMQ', proprietarioCessor: 'IMPACTO', revisaoVigenteNumero: 'Rev. 09' });
+assert.equal(l.proprietario, 'IMPACTO');
+assert.equal(l.cessor, '');
+
+// Inferência da via a partir do registro mínimo
+assert.equal(inferirFonte({ codigo: 'RBAC 145', proprietario: 'ANAC' }), 'AUTORIDADE_PUBLICA');
+assert.equal(inferirFonte({ codigo: 'MEL', proprietario: 'AIRBUS', cessor: 'Avion Express' }), 'CARTA_CONCESSAO');
+assert.equal(inferirFonte({ codigo: 'AMM', proprietario: 'BOEING', cessor: 'Kalitta' }), 'PORTAL_CLIENTE_RESTRITO');
+assert.equal(inferirFonte({ codigo: 'MOMQ', proprietario: 'IMPACTO' }), 'INTERNO');
+// Explícito vence inferência
+assert.equal(inferirFonte({ codigo: 'MEL', cessor: 'Avion', fonteTipoVerificacao: 'PORTAL_CLIENTE_RESTRITO' }), 'PORTAL_CLIENTE_RESTRITO');
+
+assert.equal(verificacaoAutomatica({ codigo: 'RBAC 145' }), true);
+assert.equal(verificacaoAutomatica({ codigo: 'AMM', cessor: 'CMA CGM' }), false);
+
+// Devida: nunca conferido = já; conferido há 2 meses = devida; ontem = não
+const hoje = new Date('2026-12-30T12:00:00');
+assert.equal(verificacaoDevida({ codigo: 'RBAC 145' }, hoje), true);
+assert.equal(verificacaoDevida({ codigo: 'RBAC 145', dataUltimaVerificacao: '2026-10-01' }, hoje), true);
+assert.equal(verificacaoDevida({ codigo: 'RBAC 145', dataUltimaVerificacao: '2026-12-29' }, hoje), false);
+assert.equal(verificacaoDevida({ codigo: 'MOMQ', proprietario: 'IMPACTO' }, hoje), false);
+
+// Situação honesta: sem conferência nunca é conforme
+assert.equal(situacaoControle({ codigo: 'RBAC 145' }), 'A_VERIFICAR');
+assert.equal(situacaoControle({ codigo: 'RBAC 145', statusVerificacao: 'CONFORME' }), 'A_VERIFICAR');
+assert.equal(situacaoControle({ codigo: 'RBAC 145', statusVerificacao: 'CONFORME', dataUltimaVerificacao: '2026-12-05' }), 'CONFORME');
+assert.equal(situacaoControle({ codigo: 'MEL', cessor: 'Avion', pendenciaVerificacao: 'carta vencida' }), 'PENDENCIA');
+
+// Relatório: ativos ordenados, inativo fora, pendências em anexo
+const docs = [
+  { codigo: 'MOMQ', titulo: 'MOMQ', proprietario: 'IMPACTO', numeroRevisao: 'Rev. 09', dataRevisao: '2026-12-14' },
+  { codigo: 'RBAC 145', titulo: 'OM', proprietario: 'ANAC', numeroRevisao: 'Emenda 09', dataRevisao: '2024-01-01', statusVerificacao: 'CONFORME', dataUltimaVerificacao: '2026-12-05' },
+  { codigo: 'VELHO', titulo: 'x', proprietario: 'ANAC', statusGeral: 'INATIVO' },
+];
+const r = relatorioF001021(docs);
+assert.equal(r.total, 2);
+assert.equal(r.conformes, 1);
+assert.equal(r.internos, 1);
+assert.equal(r.pendencias.length, 0);
+assert.equal(r.linhas[0].publicacao, 'RBAC 145'); // ANAC antes de IMPACTO
+
+const csv = csvF001021(docs);
+assert.ok(csv.includes('"Publicação";"Título";"Proprietário";"Cessor";"Revisão";"Data da revisão"'));
+assert.equal(csv.trim().split('\n').length, 3);
+
+console.log('test_controle_manuais: OK');
