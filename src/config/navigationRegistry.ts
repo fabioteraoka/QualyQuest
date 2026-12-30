@@ -63,7 +63,7 @@ export interface NavGroupDef {
 export const NAV_GROUPS: NavGroupDef[] = [
   {
     id: 'painel',
-    label: 'Painel',
+    showInMenu: false,    label: 'Painel',
     items: [
       {
         id: 'dashboard',
@@ -81,7 +81,7 @@ export const NAV_GROUPS: NavGroupDef[] = [
       },
       {
         id: 'alertas',
-        label: 'Pendências & Alertas',
+        showInMenu: false,        label: 'Pendências & Alertas',
         pageTitle: 'Central de Prazos & Notificações',
         iconKey: 'bell',
         mobileQuickNav: true,
@@ -98,7 +98,7 @@ export const NAV_GROUPS: NavGroupDef[] = [
   },
   {
     id: 'pessoas-colaboradores',
-    label: 'Pessoas (Roster)',
+    showInMenu: false,    label: 'Pessoas (Roster)',
     items: [
       {
         id: 'pessoas-competencias',
@@ -117,14 +117,14 @@ export const NAV_GROUPS: NavGroupDef[] = [
       },
       {
         id: 'cht-qualificacoes',
-        label: 'Habilitações e Licenças',
+        showInMenu: false,        label: 'Habilitações e Licenças',
         pageTitle: 'Habilitações Técnicas, CHTs & Licenças',
         iconKey: 'award',
         aliases: ['rooster-licencas', 'licencas'],
       },
       {
         id: 'rooster-designacao',
-        label: 'Lista de Designação Técnica',
+        showInMenu: false,        label: 'Lista de Designação Técnica',
         pageTitle: 'Lista de Designação Técnica MRO (F 001-29)',
         iconKey: 'fileCheck',
         aliases: ['designacao', 'lista-designacao'],
@@ -133,7 +133,7 @@ export const NAV_GROUPS: NavGroupDef[] = [
       },
       {
         id: 'rooster-designacoes-crud',
-        label: 'Designações & Frotas (APRS)',
+        showInMenu: false,        label: 'Designações & Frotas (APRS)',
         pageTitle: 'Designações & Autorizações por Frota (APRS)',
         iconKey: 'plane',
         aliases: ['designacoes_crud', 'designacoes', 'autorizacoes-frotas'],
@@ -142,7 +142,7 @@ export const NAV_GROUPS: NavGroupDef[] = [
   },
   {
     id: 'treinamentos',
-    label: 'Treinamentos',
+    showInMenu: false,    label: 'Treinamentos',
     items: [
       {
         id: 'rooster-catalogo',
@@ -161,21 +161,21 @@ export const NAV_GROUPS: NavGroupDef[] = [
       },
       {
         id: 'treinamentos-qualificacoes',
-        label: 'Registros de Treinamento',
+        showInMenu: false,        label: 'Registros de Treinamento',
         pageTitle: 'Treinamentos, CHTs & Qualificações',
         iconKey: 'graduationCap',
         aliases: ['rooster-treinamentos'],
       },
       {
         id: 'importacao-certificados',
-        label: 'Importação de Certificados',
+        showInMenu: false,        label: 'Importação de Certificados',
         pageTitle: 'Importação em Lote de Certificados',
         iconKey: 'uploadCloud',
         access: 'WRITE_ALLOWED',
       },
       {
         id: 'validacao-treinamentos',
-        label: 'Fila de Validação (Certificados)',
+        showInMenu: false,        label: 'Fila de Validação (Certificados)',
         pageTitle: 'Fila de Validação de Certificados & Registros',
         iconKey: 'checkSquare',
         aliases: ['validacaoQueue-treinamentos', 'fila-certificados'],
@@ -183,7 +183,7 @@ export const NAV_GROUPS: NavGroupDef[] = [
       },
       {
         id: 'central-vencimentos-gaps',
-        label: 'Vencimentos & Gaps',
+        showInMenu: false,        label: 'Vencimentos & Gaps',
         pageTitle: 'Central de Vencimentos & Gaps Críticos',
         iconKey: 'clock',
         aliases: ['rooster-vencimentos', 'vencimentos'],
@@ -199,7 +199,7 @@ export const NAV_GROUPS: NavGroupDef[] = [
   },
   {
     id: 'cadastros-mestres',
-    label: 'Cadastros Mestres',
+    showInMenu: false,    label: 'Cadastros Mestres',
     items: [
       {
         id: 'cadastros-bases',
@@ -229,7 +229,7 @@ export const NAV_GROUPS: NavGroupDef[] = [
   },
   {
     id: 'qualidade-controles',
-    label: 'Qualidade',
+    showInMenu: false,    label: 'Qualidade',
     items: [
       {
         id: 'relatorio',
@@ -248,7 +248,7 @@ export const NAV_GROUPS: NavGroupDef[] = [
       },
       {
         id: 'validacao-qualidade',
-        label: 'Validação & Aprovação (RNC)',
+        showInMenu: false,        label: 'Validação & Aprovação (RNC)',
         pageTitle: 'Fila de Validação de RNCs',
         iconKey: 'checkSquare',
         aliases: ['validacaoQueue', 'aprovacao-qualidade'],
@@ -263,7 +263,7 @@ export const NAV_GROUPS: NavGroupDef[] = [
       },
       {
         id: 'preparacao-auditorias',
-        label: 'Central de Preparação para Auditorias',
+        showInMenu: false,        label: 'Central de Preparação para Auditorias',
         pageTitle: 'Central de Preparação para Auditorias',
         iconKey: 'shieldCheck',
         aliases: [
@@ -330,7 +330,7 @@ export const NAV_GROUPS: NavGroupDef[] = [
   },
   {
     id: 'relatorios',
-    label: 'Relatórios',
+    showInMenu: false,    label: 'Relatórios',
     items: [
       {
         id: 'rooster-relatorio',
@@ -358,7 +358,7 @@ export const NAV_GROUPS: NavGroupDef[] = [
       },
       {
         id: 'rooster-conferencia',
-        label: 'Conferência de Frota & Turno',
+        showInMenu: false,        label: 'Conferência de Frota & Turno',
         pageTitle: 'Conferência Operacional de Frota & Turno',
         iconKey: 'alertTriangle',
         aliases: ['conferencia'],
@@ -367,7 +367,7 @@ export const NAV_GROUPS: NavGroupDef[] = [
   },
   {
     id: 'administracao-seguranca',
-    label: 'Administração',
+    showInMenu: false,    label: 'Administração',
     access: 'ADMIN_OR_GESTOR',
     items: [
       {
@@ -379,7 +379,7 @@ export const NAV_GROUPS: NavGroupDef[] = [
       },
       {
         id: 'configuracoes-org',
-        label: 'Configurações & Parâmetros',
+        showInMenu: false,        label: 'Configurações & Parâmetros',
         pageTitle: 'Configurações da Organização & Parâmetros Operacionais',
         iconKey: 'building',
         aliases: ['parametros-fluxo'],
@@ -387,7 +387,7 @@ export const NAV_GROUPS: NavGroupDef[] = [
       },
       {
         id: 'admin-audit-trail',
-        label: 'Audit Trail do Sistema',
+        showInMenu: false,        label: 'Audit Trail do Sistema',
         pageTitle: 'Trilha de Auditoria Imutável do Sistema',
         iconKey: 'history',
         access: 'ADMIN_OR_GESTOR',
@@ -421,11 +421,11 @@ export const NAV_GROUPS: NavGroupDef[] = [
   },
   {
     id: 'configuracoes-ferramentas',
-    label: 'Ferramentas',
+    showInMenu: false,    label: 'Ferramentas',
     items: [
       {
         id: 'importacao-inteligente',
-        label: 'Importação Inteligente (Dados)',
+        showInMenu: false,        label: 'Importação Inteligente (Dados)',
         pageTitle: 'Importação Inteligente & Migração de Planilhas',
         iconKey: 'uploadCloud',
         access: 'WRITE_ALLOWED',
@@ -448,7 +448,7 @@ export const NAV_GROUPS: NavGroupDef[] = [
       },
       {
         id: 'manual-utilizacao',
-        label: 'Manual de Utilização',
+        showInMenu: false,        label: 'Manual de Utilização',
         pageTitle: 'Manual de Utilização & Governança da Qualidade',
         iconKey: 'bookOpen',
         aliases: ['conhecaQualigest', 'tour-interativo'],
