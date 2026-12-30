@@ -237,7 +237,8 @@ const RoosterInternalWorkspace: React.FC<{
       {/* Session Access Gate (bypassed for logged-in SGQ users) */}
       <AccessGateModal onAccessGranted={handleAccessGranted} bypass={true} />
 
-      {/* Integration Header Bar */}
+      {/* Integration Header Bar — só standalone; embutido, quem navega é o menu principal do QualyQuest */}
+      {!embedded && (
       <div className="no-print bg-slate-900 text-white px-4 py-3 flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 shadow-sm">
         <div className="flex items-center gap-3">
           {onNavigateBackToSGQ && (
@@ -304,12 +305,38 @@ const RoosterInternalWorkspace: React.FC<{
           </button>
         </div>
       </div>
+      )}
 
-      {/* TopBar do Rooster com Filtros Rápidos (Base, Categoria, Busca Global) */}
-      <TopBar />
+      {/* Filtros do Roster (Base, Categoria, Situação, Data Ref.) — sem marca/menu próprios quando embutido */}
+      <TopBar variant={embedded ? 'filters' : 'full'} />
+
+      {/* Ações da página quando embutido (sincronizar/imprimir), sem barra de programa separado */}
+      {embedded && (
+        <div className="no-print bg-white px-4 py-1.5 flex items-center justify-end gap-2 border-b border-slate-100">
+          {qualigestPersons.length > 0 && (
+            <button
+              onClick={handleManualSync}
+              disabled={isSyncing}
+              className={`px-2.5 py-1.5 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium rounded-lg border border-slate-300 flex items-center gap-1.5 transition-colors cursor-pointer ${isSyncing ? 'opacity-70 cursor-not-allowed' : ''}`}
+              title="Sincronizar colaboradores do SGQ para o banco do Roster no Firestore"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 text-emerald-600 ${isSyncing ? 'animate-spin' : ''}`} />
+              <span>{isSyncing ? 'Sincronizando...' : `Sincronizar SGQ (${qualigestPersons.length})`}</span>
+            </button>
+          )}
+          <button
+            onClick={triggerPrint}
+            className="px-2.5 py-1.5 bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold rounded-lg flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
+            title="Imprimir relatório atual ou lista de designação"
+          >
+            <Printer className="w-3.5 h-3.5" />
+            <span>Imprimir A4</span>
+          </button>
+        </div>
+      )}
 
       {/* Quick Tabs horizontal sub-navigation when in compact/embedded mode */}
-      {isCompactNav && (
+      {!embedded && isCompactNav && (
         <div className="no-print bg-white border-b border-slate-200 px-4 py-1.5 flex items-center gap-1 overflow-x-auto scrollbar-thin shadow-2xs">
           {quickTabs.map((tab) => {
             const Icon = tab.icon;
@@ -371,8 +398,8 @@ const RoosterInternalWorkspace: React.FC<{
 
       {/* Main Container */}
       <div className="flex flex-1 overflow-hidden min-h-[750px]">
-        {!isCompactNav && <RoosterSidebar />}
-        <main className="flex-1 overflow-y-auto max-h-[calc(100vh-140px)] print:max-h-none print:overflow-visible p-4">
+        {!embedded && !isCompactNav && <RoosterSidebar />}
+        <main className={`flex-1 overflow-y-auto print:max-h-none print:overflow-visible p-4 ${embedded ? '' : 'max-h-[calc(100vh-140px)]'}`}>
           {renderActiveView()}
         </main>
       </div>

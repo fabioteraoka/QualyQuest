@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 
-export const TopBar: React.FC = () => {
+export const TopBar: React.FC<{ variant?: 'full' | 'filters' }> = ({ variant = 'full' }) => {
   const {
     db,
     filtroBase,
@@ -72,7 +72,8 @@ export const TopBar: React.FC = () => {
 
       {/* Primary Top Bar */}
       <div className="flex items-center justify-between px-6 py-2.5 gap-4">
-        {/* Brand Zone */}
+        {/* Brand Zone (oculta quando embutido no QualyQuest: a marca já está no menu principal) */}
+        {variant === 'full' && (
         <div className="flex items-center gap-3 shrink-0">
           <div className="w-8 h-8 rounded-lg bg-sky-900 flex items-center justify-center text-white font-bold text-base shadow-xs">
             IA
@@ -86,6 +87,7 @@ export const TopBar: React.FC = () => {
             </span>
           </div>
         </div>
+        )}
 
         {/* Global Search Bar */}
         <div className="flex-1 max-w-md relative">
@@ -110,7 +112,8 @@ export const TopBar: React.FC = () => {
 
         {/* User Role Switcher & Action Buttons */}
         <div className="flex items-center gap-2 shrink-0">
-          {/* User selector for demo permissions */}
+          {/* User selector for demo permissions (só no modo standalone) */}
+          {variant === 'full' && (
           <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-md px-2 py-1 text-xs">
             <Shield className="w-3.5 h-3.5 text-slate-500" />
             <select
@@ -128,6 +131,7 @@ export const TopBar: React.FC = () => {
               ))}
             </select>
           </div>
+          )}
 
           {/* Contextual Help Button */}
           <button

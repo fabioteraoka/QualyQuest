@@ -904,7 +904,9 @@ export const PersonsCompetenciesView: React.FC<PersonsCompetenciesViewProps> = (
 
   return (
     <div className="space-y-6">
-      {/* Header com Navegação Secundária da Fase 9 */}
+      {/* Header da página — oculto nas telas do Roster (designação/conferência/relatório),
+          cujo título já vem do menu principal; evita parecer outro programa */}
+      {!activeSubTab.startsWith('ROOSTER') && (
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-slate-200 pb-4">
         <div>
           <div className="flex items-center gap-2">
@@ -996,6 +998,8 @@ export const PersonsCompetenciesView: React.FC<PersonsCompetenciesViewProps> = (
           </button>
         </div>
       </div>
+
+      )}
 
       {/* ========================================================================= */}
       {/* ABA 1: LISTAGEM DE COLABORADORES & VISÃO 360°                             */}
