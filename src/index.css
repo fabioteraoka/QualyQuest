@@ -187,3 +187,18 @@ html.dark .border-gray-300:not([class*="dark:border-"]) { border-color: #334155;
   /* Bordas de 2px viram 1px (spinner de loading preservado) */
   .border-2:not(.animate-spin) { border-width: 1px !important; }
 }
+
+/* Impressão confirmada (2026-12-30): lista de designação da roster em
+   A4 paisagem com cabeçalho repetido; F 001-02-1 em A4 retrato.
+   O CSS de impressão do sub-app roster não é carregado no app principal,
+   por isso as regras vivem aqui. */
+@page designacao-paisagem { size: A4 landscape; margin: 8mm 6mm; }
+@page manuais-retrato { size: A4 portrait; margin: 12mm 10mm; }
+@media print {
+  .print-container { page: designacao-paisagem; padding: 0 !important; margin: 0 !important; max-width: 100% !important; width: 100% !important; box-shadow: none !important; border: none !important; }
+  .print-manuais { page: manuais-retrato; position: static !important; max-height: none !important; overflow: visible !important; box-shadow: none !important; border: none !important; }
+  .print-container table, .print-manuais table { border-collapse: collapse !important; width: 100% !important; page-break-inside: auto; }
+  .print-container thead, .print-manuais thead { display: table-header-group !important; }
+  .print-container tr, .print-manuais tr { page-break-inside: avoid; break-inside: avoid; }
+  .print-container *, .print-manuais * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+}

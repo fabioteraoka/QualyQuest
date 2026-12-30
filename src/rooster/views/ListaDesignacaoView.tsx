@@ -53,6 +53,23 @@ export const ListaDesignacaoView: React.FC = () => {
   } = useApp();
 
   const [destacarVencimentos, setDestacarVencimentos] = useState<boolean>(true);
+  // Relatório por empresa: empresa FAA não mostra dados ANAC/EASA.
+  const EMPRESAS_RELATORIO: Array<{ id: string; nome: string; autoridade: 'ANAC_EASA' | 'FAA' }> = [
+    { id: 'TODAS', nome: 'Todas as Empresas', autoridade: 'ANAC_EASA' },
+    { id: 'ATLAS', nome: 'Atlas Air', autoridade: 'FAA' },
+    { id: 'POLAR', nome: 'Polar Air Cargo', autoridade: 'FAA' },
+    { id: 'KALITTA', nome: 'Kalitta Air', autoridade: 'FAA' },
+    { id: 'AVION', nome: 'Avion Express', autoridade: 'ANAC_EASA' },
+    { id: 'EUROATLANTIC', nome: 'euroAtlantic', autoridade: 'ANAC_EASA' },
+    { id: 'CMA', nome: 'CMA CGM', autoridade: 'ANAC_EASA' },
+    { id: 'KOREAN', nome: 'Korean Air', autoridade: 'ANAC_EASA' },
+    { id: 'BRASPRESS', nome: 'Braspress', autoridade: 'ANAC_EASA' },
+    { id: 'PLACAR', nome: 'Placar', autoridade: 'ANAC_EASA' },
+    { id: 'AIREUROPA', nome: 'Air Europa', autoridade: 'ANAC_EASA' },
+  ];
+  const [filtroEmpresa, setFiltroEmpresa] = useState<string>('TODAS');
+  const empresaSelecionada = EMPRESAS_RELATORIO.find((e) => e.id === filtroEmpresa) || EMPRESAS_RELATORIO[0];
+  const modoFaa = empresaSelecionada.autoridade === 'FAA';
   const [imprimirTodasAsBases, setImprimirTodasAsBases] = useState<boolean>(false);
   const [exibirGuiaOperacional, setExibirGuiaOperacional] = useState<boolean>(true);
 
@@ -200,10 +217,25 @@ export const ListaDesignacaoView: React.FC = () => {
           if (!hasBaseInDesignacao && !hasBaseInPrincipal) return false;
         }
 
+        // Filtro por empresa: vínculo explícito (designacoesEmpresa) ou
+        // cliente/área nomeando a empresa. Sem vínculo registrado, a
+        // roster da base é compartilhada e a pessoa permanece na lista.
+        if (filtroEmpresa !== 'TODAS') {
+          const vinculos = ((db as any).designacoesEmpresa || []).filter(
+            (d: any) => d.pessoa_id === p.id
+          );
+          const area = (p.cliente_ou_area || '').toUpperCase();
+          const casaArea = area.includes(empresaSelecionada.nome.toUpperCase().split(' ')[0]);
+          if (vinculos.length > 0 && !vinculos.some((d: any) => d.empresa_id === filtroEmpresa) && !casaArea) {
+            return false;
+          }
+        }
+
         return true;
       })
-      .sort((a, b) => a.nome.localeCompare(b.nome))
-      .map(getDesignacaoData);
+      .map(getDesignacaoData)
+      // Relatório por base: agrupa/ordena por base, depois nome.
+      .sort((a, b) => a.baseTexto.localeCompare(b.baseTexto) || a.pessoa.nome.localeCompare(b.pessoa.nome));
   }, [
     db.pessoas,
     db.designacoesPessoa,
@@ -212,6 +244,7 @@ export const ListaDesignacaoView: React.FC = () => {
     db.designacoesFuncao,
     db.designacoesAeronave,
     filtroBase,
+    filtroEmpresa,
   ]);
 
   // Abrir Modal de Edição Completa para um Mecânico
@@ -411,6 +444,23 @@ export const ListaDesignacaoView: React.FC = () => {
             </select>
           </div>
 
+          {/* Empresa selector: relatório por empresa; FAA oculta ANAC/EASA */}
+          <div className="flex items-center gap-1.5 text-xs">
+            <Plane className="w-4 h-4 text-sky-800" />
+            <span className="font-semibold text-slate-700">Empresa:</span>
+            <select
+              value={filtroEmpresa}
+              onChange={(e) => setFiltroEmpresa(e.target.value)}
+              className="bg-slate-50 border border-slate-300 rounded px-2.5 py-1 text-xs font-bold text-slate-900 focus:outline-hidden focus:ring-1 focus:ring-sky-600 cursor-pointer"
+            >
+              {EMPRESAS_RELATORIO.map((e) => (
+                <option key={e.id} value={e.id}>
+                  {e.nome}{e.autoridade === 'FAA' ? ' (FAA)' : ''}
+                </option>
+              ))}
+            </select>
+          </div>
+
           {/* Toggle Destacar Vencimentos */}
           <div className="flex items-center gap-2 text-xs">
             <Palette className="w-4 h-4 text-slate-500" />
@@ -517,7 +567,9 @@ export const ListaDesignacaoView: React.FC = () => {
                 IMPACTO AVIATION SERVIÇOS AERONÁUTICOS
               </h2>
               <p className="text-[10px] font-bold text-slate-700 tracking-wide mt-0.5">
-                ORGANIZAÇÃO DE MANUTENÇÃO AERONÁUTICA — ANAC / EASA PART 145.1003
+                {modoFaa
+                  ? 'ORGANIZAÇÃO DE MANUTENÇÃO AERONÁUTICA — FAA'
+                  : 'ORGANIZAÇÃO DE MANUTENÇÃO AERONÁUTICA — ANAC / EASA PART 145.1003'}
               </p>
               <p className="text-[9px] text-slate-500 font-medium">
                 LISTA OFICIAL DE DESIGNAÇÃO TÉCNICA E HABILITAÇÃO DE PESSOAL CERTIFICADOR
@@ -531,6 +583,12 @@ export const ListaDesignacaoView: React.FC = () => {
               BASE:{' '}
               <span className="font-mono text-sky-900 bg-sky-50 px-2 py-0.5 rounded border border-sky-200">
                 {filtroBase}
+              </span>
+            </div>
+            <div className="font-bold text-slate-900">
+              EMPRESA:{' '}
+              <span className="font-mono text-sky-900 bg-sky-50 px-2 py-0.5 rounded border border-sky-200">
+                {empresaSelecionada.nome}
               </span>
             </div>
             <div className="text-slate-600 font-medium">
@@ -561,13 +619,21 @@ export const ListaDesignacaoView: React.FC = () => {
                 <th rowSpan={3} className="border border-slate-300 px-1 py-1 text-center w-14">
                   IMP
                 </th>
-                {/* LICENSE: CANAC (1) + CHT (4) + FAA (2) = 7 columns */}
-                <th colSpan={7} className="border border-slate-300 px-2 py-1 bg-slate-300 text-slate-950 font-black">
-                  LICENSE (COM 200607-05 / ANAC)
-                </th>
-                <th rowSpan={3} className="border border-slate-300 px-1 py-1 text-center w-14">
-                  EASA<br />Type
-                </th>
+                {/* Empresa FAA: só FAA AMP, sem dados ANAC/EASA */}
+                {modoFaa ? (
+                  <th colSpan={2} className="border border-slate-300 px-2 py-1 bg-slate-300 text-slate-950 font-black">
+                    LICENSE (FAA)
+                  </th>
+                ) : (
+                  <>
+                    <th colSpan={7} className="border border-slate-300 px-2 py-1 bg-slate-300 text-slate-950 font-black">
+                      LICENSE (COM 200607-05 / ANAC)
+                    </th>
+                    <th rowSpan={3} className="border border-slate-300 px-1 py-1 text-center w-14">
+                      EASA<br />Type
+                    </th>
+                  </>
+                )}
                 <th
                   colSpan={5}
                   style={{ backgroundColor: '#FF99FF' }}
@@ -592,12 +658,16 @@ export const ListaDesignacaoView: React.FC = () => {
 
               {/* Row 2 of Header: License Sub-blocks */}
               <tr className="bg-slate-100 text-slate-900 text-center font-bold text-[9px]">
-                <th rowSpan={2} className="border border-slate-300 px-1 py-0.5 w-14">
-                  CANAC
-                </th>
-                <th colSpan={4} className="border border-slate-300 px-1 py-0.5 bg-slate-200">
-                  CHT License and expiration
-                </th>
+                {!modoFaa && (
+                  <>
+                    <th rowSpan={2} className="border border-slate-300 px-1 py-0.5 w-14">
+                      CANAC
+                    </th>
+                    <th colSpan={4} className="border border-slate-300 px-1 py-0.5 bg-slate-200">
+                      CHT License and expiration
+                    </th>
+                  </>
+                )}
                 <th colSpan={2} className="border border-slate-300 px-1 py-0.5 bg-slate-200">
                   FAA AMP
                 </th>
@@ -618,11 +688,14 @@ export const ListaDesignacaoView: React.FC = () => {
 
               {/* Row 3 of Header: Lowest level column names */}
               <tr className="bg-slate-50 text-slate-700 text-center font-semibold text-[8px]">
-                {/* CHT */}
-                <th className="border border-slate-300 px-1 py-0.5 min-w-[55px]">Licença Nº</th>
-                <th className="border border-slate-300 px-1 py-0.5 min-w-[62px]">AVI</th>
-                <th className="border border-slate-300 px-1 py-0.5 min-w-[62px]">CEL</th>
-                <th className="border border-slate-300 px-1 py-0.5 min-w-[62px]">GMP</th>
+                {!modoFaa && (
+                  <>
+                    <th className="border border-slate-300 px-1 py-0.5 min-w-[55px]">Licença Nº</th>
+                    <th className="border border-slate-300 px-1 py-0.5 min-w-[62px]">AVI</th>
+                    <th className="border border-slate-300 px-1 py-0.5 min-w-[62px]">CEL</th>
+                    <th className="border border-slate-300 px-1 py-0.5 min-w-[62px]">GMP</th>
+                  </>
+                )}
                 {/* FAA */}
                 <th className="border border-slate-300 px-1 py-0.5 min-w-[55px]">License Nº</th>
                 <th className="border border-slate-300 px-1 py-0.5 min-w-[58px]">Expedition</th>
@@ -646,8 +719,8 @@ export const ListaDesignacaoView: React.FC = () => {
             <tbody className="divide-y divide-slate-200">
               {rows.length === 0 ? (
                 <tr>
-                  <td colSpan={22} className="p-8 text-center text-slate-500 text-xs">
-                    Nenhum mecânico designado para a base selecionada ({filtroBase}).
+                  <td colSpan={modoFaa ? 16 : 22} className="p-8 text-center text-slate-500 text-xs">
+                    Nenhum mecânico designado para a base/empresa selecionada ({filtroBase} / {empresaSelecionada.nome}).
                   </td>
                 </tr>
               ) : (
@@ -668,20 +741,19 @@ export const ListaDesignacaoView: React.FC = () => {
                       {r.imp || '-'}
                     </td>
 
-                    {/* CANAC */}
-                    <td className="p-1 text-center font-mono text-slate-800 border border-slate-300 text-[10px]">
-                      {r.pessoa.canac || '-'}
-                    </td>
-
-                    {/* CHT Licença Nº */}
-                    <td className="p-1 text-center font-mono font-semibold text-[9px] text-slate-800 border border-slate-300">
-                      {r.licencaNumero || '-'}
-                    </td>
-
-                    {/* CHT Dates with Color Highlighting */}
-                    {renderChtDateCell(r.chtAvi)}
-                    {renderChtDateCell(r.chtCel)}
-                    {renderChtDateCell(r.chtGmp)}
+                    {!modoFaa && (
+                      <>
+                        <td className="p-1 text-center font-mono text-slate-800 border border-slate-300 text-[10px]">
+                          {r.pessoa.canac || '-'}
+                        </td>
+                        <td className="p-1 text-center font-mono font-semibold text-[9px] text-slate-800 border border-slate-300">
+                          {r.licencaNumero || '-'}
+                        </td>
+                        {renderChtDateCell(r.chtAvi)}
+                        {renderChtDateCell(r.chtCel)}
+                        {renderChtDateCell(r.chtGmp)}
+                      </>
+                    )}
 
                     {/* FAA AMP License Nº & Expedition */}
                     <td className="p-1 text-center font-mono text-[9px] text-slate-700 border border-slate-300">
@@ -691,10 +763,11 @@ export const ListaDesignacaoView: React.FC = () => {
                       {r.faaExpedicao ? formatarDataBr(r.faaExpedicao) : 'N/A'}
                     </td>
 
-                    {/* EASA Type */}
-                    <td className="p-1 text-center font-bold text-[9px] border border-slate-300 text-slate-800">
-                      {r.easaType}
-                    </td>
+                    {!modoFaa && (
+                      <td className="p-1 text-center font-bold text-[9px] border border-slate-300 text-slate-800">
+                        {r.easaType}
+                      </td>
+                    )}
 
                     {/* Funções de Designação (#EDEDED background) - Com suporte a clique rápido */}
                     {renderSimNaoCell(

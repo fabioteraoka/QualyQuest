@@ -3226,7 +3226,8 @@ export const DocumentControlCenterView: React.FC<DocumentControlCenterViewProps>
                     <tr>
                       <th className="p-3">Código</th>
                       <th className="p-3">Título do Manual</th>
-                      <th className="p-3">Proprietário / Cessor</th>
+                      <th className="p-3">Proprietário</th>
+                      <th className="p-3">Cessor</th>
                       <th className="p-3">Número da Revisão</th>
                       <th className="p-3">Data da Revisão</th>
                       <th className="p-3">Tipo de Verificação</th>
@@ -3242,7 +3243,8 @@ export const DocumentControlCenterView: React.FC<DocumentControlCenterViewProps>
                         <tr key={doc.id} className="hover:bg-slate-900/50 transition-colors">
                           <td className="p-3 font-mono font-bold text-sky-400">{doc.codigo}</td>
                           <td className="p-3 font-medium text-white max-w-xs">{doc.titulo}</td>
-                          <td className="p-3 text-slate-300">{doc.proprietarioCessor || doc.emissor}</td>
+                          <td className="p-3 text-slate-300">{doc.proprietario || doc.emissor}</td>
+                          <td className="p-3 text-slate-300">{doc.cessor || doc.clienteNome || '—'}</td>
                           <td className="p-3 font-mono font-bold text-emerald-400">
                             {doc.numeroRevisao || doc.revisaoVigenteNumero || revVigente?.numeroRevisao || 'Rev. 01'}
                           </td>

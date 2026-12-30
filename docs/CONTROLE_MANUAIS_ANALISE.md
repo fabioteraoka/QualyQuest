@@ -89,3 +89,22 @@ automação máxima para reduzir carga operacional.
   pelo arquivo F 001-02-1 é o caminho, com prévia.
 - Sem deploy por aqui (Render suspenso); Fabio vê pelo AI Studio
   sincronizando do GitHub. AI Studio preservado.
+
+## Proprietário × Cessor no banco e impressão (30/12/2026)
+
+- Lista final F 001-02-1 tem Proprietário e Cessor como colunas
+  separadas; o banco agora grava as 6 colunas separadas
+  (`codigo, titulo, proprietario, cessor, numeroRevisao, dataRevisao`,
+  mais `frota` quando houver). Antes a importação fundia
+  proprietário/cessor em `responsavel/emissor` e não gravava
+  revisão/data como colunas próprias.
+- Identidade do registro: publicação + cessor + frota — o mesmo manual
+  (ex.: AMM/MEL) em cessores diferentes não se sobrescreve mais.
+- Impressão: F 001-02-1 em A4 retrato e lista de designação da roster
+  em A4 paisagem, cabeçalho de tabela repetido e linha sem quebra
+  (`src/index.css`; o CSS de impressão do sub-app roster não era
+  carregado no app principal).
+- Roster de designação: relatório por base (filtro + ordenação por
+  base) e por empresa (seletor de empresa no cabeçalho impresso).
+  Empresa FAA (Atlas/Polar/Kalitta) não mostra dados ANAC/EASA:
+  somem CANAC, CHT AVI/CEL/GMP e EASA Type, fica FAA AMP.

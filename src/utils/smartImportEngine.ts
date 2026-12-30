@@ -619,8 +619,39 @@ export const ESQUEMA_CAMPOS_CONTROLE: Record<TipoControleImportacao, DefinicaoCa
       descricao: 'Data limite para revisão periódica obrigatória',
     },
     {
-      campo: 'responsavel',
-      label: 'Proprietário / Cessor / Elaborador',
+      // Lista final F 001-02-1: Proprietário e Cessor são colunas
+      // SEPARADAS no banco — nunca fundir as duas na importação.
+      campo: 'proprietario',
+      label: 'Proprietário',
+      tipo: 'string',
+      obrigatorio: false,
+      sinonimos: [
+        'proprietario',
+        'proprietário',
+        'emissor',
+        'fabricante',
+        'orgao regulador',
+        'orgao emissor',
+        'autor',
+      ],
+      descricao: 'Proprietário da publicação: fabricante ou autoridade (ex: BOEING, AIRBUS, ANAC, IMPACTO)',
+    },
+    {
+      campo: 'cessor',
+      label: 'Cessor',
+      tipo: 'string',
+      obrigatorio: false,
+      sinonimos: [
+        'cessor',
+        'operador',
+        'empresa cedente',
+        'cliente cessor',
+      ],
+      descricao: 'Cessor: operador/empresa que cede a publicação da frota (ex: Avion Express, euroAtlantic, Kalitta); vazio quando não há cessor',
+    },
+    {
+      campo: 'proprietarioCessor',
+      label: 'Proprietário / Cessor (coluna combinada legada)',
       tipo: 'string',
       obrigatorio: false,
       sinonimos: [
@@ -628,23 +659,17 @@ export const ESQUEMA_CAMPOS_CONTROLE: Record<TipoControleImportacao, DefinicaoCa
         'proprietario/cessor',
         'proprietario ou cessor',
         'proprietario ou cessor do manual',
-        'proprietario',
-        'proprietário',
-        'cessor',
         'proprietario cessor',
-        'emissor',
-        'fabricante',
-        'operador',
-        'responsavel',
-        'responsavel elaboracao',
-        'orgao regulador',
-        'elaborador',
-        'autor',
-        'aprovador',
-        'gestor',
-        'orgao emissor',
       ],
-      descricao: 'Proprietário ou cessor do manual / entidade emissora (ex: IMPACTO, ANAC, BOEING, AIRBUS, KALITTA, FAA)',
+      descricao: 'Coluna combinada de formulários antigos; só é usada quando não há colunas separadas de Proprietário e Cessor',
+    },
+    {
+      campo: 'frota',
+      label: 'Frota / Aplicação',
+      tipo: 'string',
+      obrigatorio: false,
+      sinonimos: ['frota', 'aplicacao', 'aplicação', 'modelo aeronave', 'aeronave'],
+      descricao: 'Frota/aplicação da publicação, quando a lista separa por frota',
     },
     {
       campo: 'numeroEDataRevisao',
@@ -1484,14 +1509,32 @@ export function validarECompararLinhasImportacao(
       if (!dadosMapeados.titulo) {
         dadosMapeados.titulo = String(linhaOriginal['Título'] || linhaOriginal['titulo'] || linhaOriginal['Titulo'] || '').trim();
       }
-      if (!dadosMapeados.responsavel) {
-        dadosMapeados.responsavel = String(
+      // Proprietário e Cessor separados, como na lista final. A coluna
+      // combinada legada só preenche o proprietário se nada mais houver.
+      if (!dadosMapeados.proprietario) {
+        dadosMapeados.proprietario = String(
+          linhaOriginal['Proprietário'] || linhaOriginal['proprietario'] || linhaOriginal['Proprietario'] || ''
+        ).trim();
+      }
+      if (!dadosMapeados.cessor) {
+        dadosMapeados.cessor = String(
+          linhaOriginal['Cessor'] || linhaOriginal['cessor'] || ''
+        ).trim();
+      }
+      if (!dadosMapeados.proprietarioCessor) {
+        dadosMapeados.proprietarioCessor = String(
           linhaOriginal['Proprietário / Cessor'] ||
           linhaOriginal['proprietarioCessor'] ||
-          linhaOriginal['Proprietário'] ||
-          linhaOriginal['Cessor'] ||
           linhaOriginal['Proprietário ou Cessor'] ||
           ''
+        ).trim();
+      }
+      if (!dadosMapeados.proprietario && dadosMapeados.proprietarioCessor) {
+        dadosMapeados.proprietario = dadosMapeados.proprietarioCessor;
+      }
+      if (!dadosMapeados.frota) {
+        dadosMapeados.frota = String(
+          linhaOriginal['Frota'] || linhaOriginal['frota'] || linhaOriginal['Aplicação'] || ''
         ).trim();
       }
 
@@ -2332,8 +2375,10 @@ export function adaptarTabelaFormularioF001021(
       if (!novoRow['Título'] && (row['titulo'] || row['Titulo'] || row['Título da Publicação'])) {
         novoRow['Título'] = row['titulo'] || row['Titulo'] || row['Título da Publicação'];
       }
-      if (!novoRow['Proprietário / Cessor'] && (row['proprietarioCessor'] || row['Proprietário'] || row['Cessor'] || row['Proprietário ou Cessor'])) {
-        novoRow['Proprietário / Cessor'] = row['proprietarioCessor'] || row['Proprietário'] || row['Cessor'] || row['Proprietário ou Cessor'];
+      // Não fundir Proprietário e Cessor: colunas separadas ficam separadas;
+      // a combinada só é preenchida a partir dela mesma (legado).
+      if (!novoRow['Proprietário / Cessor'] && (row['proprietarioCessor'] || row['Proprietário ou Cessor'])) {
+        novoRow['Proprietário / Cessor'] = row['proprietarioCessor'] || row['Proprietário ou Cessor'];
       }
       if (!novoRow['Número e data da revisão'] && rawRevData) {
         novoRow['Número e data da revisão'] = String(rawRevData);

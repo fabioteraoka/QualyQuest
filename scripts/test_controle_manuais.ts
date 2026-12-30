@@ -80,3 +80,17 @@ assert.equal(editado.numeroRevisao, 'Rev. 42');
 assert.equal(editado.revisaoVigenteNumero, 'Rev. 42');
 assert.equal(editado.titulo, 'AMM B777'); // resto preservado
 console.log('test_controle_manuais unificacao: OK');
+
+// Importação F 001-02-1: Proprietário e Cessor mapeiam separados
+import { gerarMapeamentoAutomaticoCampos, validarECompararLinhasImportacao } from '../src/utils/smartImportEngine.ts';
+const colunas = ['Publicação', 'Título', 'Proprietário', 'Cessor', 'Revisão', 'Data da revisão'];
+const linha = { 'Publicação': 'MEL', 'Título': 'MEL A320', 'Proprietário': 'AIRBUS', 'Cessor': 'Avion Express', 'Revisão': 'Rev. 06', 'Data da revisão': '02/12/2026' };
+const mapa = gerarMapeamentoAutomaticoCampos(colunas, 'CONTROLE_DOCUMENTAL', [linha]);
+const porColuna = Object.fromEntries(mapa.map((m: any) => [m.colunaOrigem, m.campoQualigest]));
+assert.equal(porColuna['Proprietário'], 'proprietario');
+assert.equal(porColuna['Cessor'], 'cessor');
+const previa = validarECompararLinhasImportacao([linha], mapa, 'CONTROLE_DOCUMENTAL', {});
+const dados = (previa.registrosLinhas[0] as any).dadosMapeados;
+assert.equal(dados.proprietario, 'AIRBUS');
+assert.equal(dados.cessor, 'Avion Express');
+console.log('test_controle_manuais importacao proprietario/cessor: OK');

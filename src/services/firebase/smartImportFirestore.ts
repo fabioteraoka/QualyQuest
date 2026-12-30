@@ -40,7 +40,7 @@ import {
   saveDocumentoControlado,
   saveRevisaoDocumental,
 } from './documentControlFirestore';
-import { normalizeDocumentCode } from '../documentControlAuditReconciliation';
+import { normalizeDocumentCode, buildDocumentIndexKey } from '../documentControlAuditReconciliation';
 import { normalizarStatusColaborador } from '../../utils/smartImportEngine';
 import { normalizePersonName, normalizeMatriculaOrCanac } from '../../utils/personNormalization';
 import { INITIAL_CALIBRATED_TOOLS } from '../../data/initialCalibratedTools';
@@ -833,18 +833,23 @@ export async function efetivarImportacaoNoQualigest(
       let dadosExistentes = isAtualizacao ? (linha.dadosExistentesSnapshot as DocumentoControlado | undefined) : undefined;
 
       // RESOLUÇÃO DE IDENTIDADE E UNICIDADE DO DOCUMENTO-PAI:
-      // 1) Se já temos um documento-pai resolvido para este mesmo código neste lote de importação:
-      if (!docId && codigoNorm && docIdPorCodigoNormLote.has(codigoNorm)) {
-        const itemLote = docIdPorCodigoNormLote.get(codigoNorm)!;
+      const cessorLinha = String(dados.cessor || '').trim();
+      const frotaLinha = String(dados.frota || '').trim();
+      const chaveLote = buildDocumentIndexKey({ codigo: docCodigo, clienteId: cessorLinha || undefined, frota: frotaLinha || undefined }) || codigoNorm;
+
+      // 1) Se já temos um documento-pai resolvido para esta mesma
+      // publicação+cessor+frota neste lote de importação:
+      if (!docId && chaveLote && docIdPorCodigoNormLote.has(chaveLote)) {
+        const itemLote = docIdPorCodigoNormLote.get(chaveLote)!;
         docId = itemLote.id;
         isAtualizacao = true;
         dadosExistentes = itemLote.doc || dadosExistentes;
       }
 
-      // 2) Se o código já existe no Firestore (em controlled_documents_codes):
-      if (!docId && codigoNorm) {
+      // 2) Se a publicação+cessor+frota já existe no Firestore (índice):
+      if (!docId && chaveLote) {
         try {
-          const codeIndexRef = doc(db, 'organizations', organizationId, 'controlled_documents_codes', codigoNorm);
+          const codeIndexRef = doc(db, 'organizations', organizationId, 'controlled_documents_codes', chaveLote);
           const codeIndexSnap = await getDoc(codeIndexRef);
           if (codeIndexSnap.exists()) {
             const codeData = codeIndexSnap.data();
@@ -906,8 +911,12 @@ export async function efetivarImportacaoNoQualigest(
       }
 
       const docTitulo = dados.titulo || dadosExistentes?.titulo || 'Documento sem título';
-      const docEmissor = dados.emissor || dados.proprietarioCessor || dados.responsavel || dadosExistentes?.emissor || 'IMPACTO';
-      const docResponsavel = dados.responsavel || dados.proprietarioCessor || dadosExistentes?.responsavelNome || (user?.displayName || 'Gestor SGQ');
+      // Todas as colunas da lista final gravadas separadas no banco:
+      // Publicação | Título | Proprietário | Cessor | Revisão | Data.
+      const docProprietario = String(dados.proprietario || dados.emissor || dadosExistentes?.proprietario || dados.proprietarioCessor || dadosExistentes?.proprietarioCessor || 'IMPACTO').trim();
+      const docCessor = String(dados.cessor || dadosExistentes?.cessor || '').trim();
+      const docEmissor = docProprietario;
+      const docResponsavel = dados.responsavel || dadosExistentes?.responsavelNome || (user?.displayName || 'Gestor SGQ');
       const docDataAprovacao = dados.dataAprovacao || dados.dataRevisao || hoje;
 
       const novoDoc: DocumentoControlado = {
@@ -919,8 +928,20 @@ export async function efetivarImportacaoNoQualigest(
         categoria: cat,
         tipoSubcategoria: dados.tipoDocumento || dadosExistentes?.tipoSubcategoria || 'Procedimento',
         emissor: docEmissor,
+        proprietario: docProprietario,
+        cessor: docCessor || undefined,
+        clienteId: docCessor || dadosExistentes?.clienteId,
+        clienteNome: docCessor || dadosExistentes?.clienteNome,
+        frota: frotaLinha || dadosExistentes?.frota,
+        proprietarioCessor: docCessor && docCessor.toUpperCase() !== docProprietario.toUpperCase()
+          ? `${docProprietario} (${docCessor})`
+          : docProprietario,
         responsavelNome: docResponsavel,
+        numeroRevisao: revisaoStr,
+        revisaoAtual: revisaoStr,
         revisaoVigenteNumero: revisaoStr,
+        dataRevisao: docDataAprovacao,
+        dataAprovacao: docDataAprovacao,
         statusGeral,
         status: statusDet,
         exigeEvidenciaLeitura: dadosExistentes?.exigeEvidenciaLeitura ?? false,
@@ -934,6 +955,7 @@ export async function efetivarImportacaoNoQualigest(
       // Coleta e salva campos customizados originados da planilha
       const standardDocKeys = new Set([
         'codigo', 'titulo', 'tipoDocumento', 'categoria', 'emissor', 'responsavel', 'proprietarioCessor',
+        'proprietario', 'cessor', 'frota',
         'numeroRevisao', 'revisaoNumero', 'revisao', 'dataAprovacao', 'dataRevisao', 'dataProximaRevisao',
         'status', 'observacoes', 'numeroEDataRevisao', 'publicacao',
       ]);
@@ -950,8 +972,8 @@ export async function efetivarImportacaoNoQualigest(
       try {
         await saveDocumentoControlado(organizationId, novoDoc, user, dadosExistentes);
 
-        if (codigoNorm) {
-          docIdPorCodigoNormLote.set(codigoNorm, { id: docId, doc: novoDoc });
+        if (chaveLote) {
+          docIdPorCodigoNormLote.set(chaveLote, { id: docId, doc: novoDoc });
         }
 
         // Criar registro da revisão na coleção document_revisions
