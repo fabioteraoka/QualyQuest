@@ -74,6 +74,7 @@ export const NAV_GROUPS: NavGroupDef[] = [
       },
       {
         id: 'saudeSGQ',
+        showInMenu: false,
         label: 'Saúde do SGQ',
         pageTitle: 'Saúde & Integridade do SGQ',
         iconKey: 'activity',
@@ -87,6 +88,7 @@ export const NAV_GROUPS: NavGroupDef[] = [
       },
       {
         id: 'apresentacao',
+        showInMenu: false,
         label: 'Apresentação Gerencial',
         pageTitle: 'Apresentação Gerencial da Qualidade',
         iconKey: 'presentation',
@@ -96,7 +98,7 @@ export const NAV_GROUPS: NavGroupDef[] = [
   },
   {
     id: 'pessoas-colaboradores',
-    label: 'Pessoas e Colaboradores',
+    label: 'Pessoas (Roster)',
     items: [
       {
         id: 'pessoas-competencias',
@@ -107,6 +109,7 @@ export const NAV_GROUPS: NavGroupDef[] = [
       },
       {
         id: 'colaborador-novo',
+        showInMenu: false,
         label: 'Novo Colaborador',
         pageTitle: 'Novo Cadastro de Colaborador',
         iconKey: 'userPlus',
@@ -143,6 +146,7 @@ export const NAV_GROUPS: NavGroupDef[] = [
     items: [
       {
         id: 'rooster-catalogo',
+        showInMenu: false,
         label: 'Catálogo de Treinamentos',
         pageTitle: 'Catálogo Oficial de Treinamentos',
         iconKey: 'bookOpen',
@@ -186,6 +190,7 @@ export const NAV_GROUPS: NavGroupDef[] = [
       },
       {
         id: 'competencias-dashboard',
+        showInMenu: false,
         label: 'Dashboard de Treinamentos',
         pageTitle: 'Dashboard de Competências & Compliance',
         iconKey: 'barChart',
@@ -198,6 +203,7 @@ export const NAV_GROUPS: NavGroupDef[] = [
     items: [
       {
         id: 'cadastros-bases',
+        showInMenu: false,
         label: 'Bases e Locais Operacionais',
         pageTitle: 'Bases e Locais Operacionais',
         iconKey: 'mapPin',
@@ -207,12 +213,14 @@ export const NAV_GROUPS: NavGroupDef[] = [
       },
       {
         id: 'cadastros-funcoes-cargos',
+        showInMenu: false,
         label: 'Funções e Cargos',
         pageTitle: 'Catálogo de Funções & Cargos Técnicos',
         iconKey: 'briefcase',
       },
       {
         id: 'rooster-motores',
+        showInMenu: false,
         label: 'Motores & Frotas',
         pageTitle: 'Catálogo de Motores & Frotas MRO',
         iconKey: 'wrench',
@@ -221,7 +229,7 @@ export const NAV_GROUPS: NavGroupDef[] = [
   },
   {
     id: 'qualidade-controles',
-    label: 'Qualidade e Auditorias',
+    label: 'Qualidade',
     items: [
       {
         id: 'relatorio',
@@ -233,6 +241,7 @@ export const NAV_GROUPS: NavGroupDef[] = [
       },
       {
         id: 'incidencias',
+        showInMenu: false,
         label: 'Análise & Indicadores',
         pageTitle: 'Análise de Incidências & Diagrama de Pareto',
         iconKey: 'barChart',
@@ -270,6 +279,7 @@ export const NAV_GROUPS: NavGroupDef[] = [
       },
       {
         id: 'smart-audit',
+        showInMenu: false,
         label: 'Auditoria Inteligente & Pré-Auditoria',
         pageTitle: 'Auditoria Inteligente, Importação & Pré-Auditoria',
         iconKey: 'sparkles',
@@ -277,6 +287,7 @@ export const NAV_GROUPS: NavGroupDef[] = [
       },
       {
         id: 'clientes-requisitos',
+        showInMenu: false,
         label: 'Requisitos de Clientes & Matriz',
         pageTitle: 'Auditorias & Requisitos de Clientes',
         iconKey: 'building',
@@ -284,13 +295,14 @@ export const NAV_GROUPS: NavGroupDef[] = [
       },
       {
         id: 'manuais',
+        showInMenu: false,
         label: 'Banco de Manuais (IA)',
         pageTitle: 'Biblioteca de Manuais & Normas SGQ',
         iconKey: 'bookOpen',
       },
       {
         id: 'controle-documental',
-        label: 'Controle Documental & Revisões',
+        label: 'Controle de Manuais & Publicações (F 001-02-1)',
         pageTitle: 'Controle Documental & Acervo Técnico',
         iconKey: 'folderTree',
         aliases: [
@@ -309,6 +321,7 @@ export const NAV_GROUPS: NavGroupDef[] = [
       },
       {
         id: 'ferramentas-metrologia',
+        showInMenu: false,
         label: 'Ferramentas & Metrologia',
         pageTitle: 'Gestão Metrológica & Ferramental Calibrado (RBC)',
         iconKey: 'sliders',
@@ -330,12 +343,14 @@ export const NAV_GROUPS: NavGroupDef[] = [
       },
       {
         id: 'oficial',
+        showInMenu: false,
         label: 'Dossiê Oficial F 001-29',
         pageTitle: 'Ficha Oficial F 001-29',
         iconKey: 'fileCheck',
       },
       {
         id: 'auditorias-constatacoes',
+        showInMenu: false,
         label: 'Constatações & Lições',
         pageTitle: 'Constatações de Auditorias (Findings) & Respostas Oficiais',
         iconKey: 'alertCircle',
@@ -352,7 +367,7 @@ export const NAV_GROUPS: NavGroupDef[] = [
   },
   {
     id: 'administracao-seguranca',
-    label: 'Administração e Segurança',
+    label: 'Administração',
     access: 'ADMIN_OR_GESTOR',
     items: [
       {
@@ -379,6 +394,7 @@ export const NAV_GROUPS: NavGroupDef[] = [
       },
       {
         id: 'system-designer',
+        showInMenu: false,
         label: 'System Designer (ADRs)',
         pageTitle: 'System Designer Oficial do QualiGest (Arquitetura & ADRs)',
         iconKey: 'cpu',
@@ -386,6 +402,7 @@ export const NAV_GROUPS: NavGroupDef[] = [
       },
       {
         id: 'diagnosticos-tecnicos',
+        showInMenu: false,
         label: 'Diagnósticos Técnicos',
         pageTitle: 'Arquitetura & Diagnósticos Técnicos do Sistema',
         iconKey: 'activity',
@@ -394,6 +411,7 @@ export const NAV_GROUPS: NavGroupDef[] = [
       },
       {
         id: 'onboarding-novo-cliente',
+        showInMenu: false,
         label: 'Implantação & Onboarding',
         pageTitle: 'Onboarding & Implantação de Nova Organização',
         iconKey: 'checkSquare',
@@ -403,7 +421,7 @@ export const NAV_GROUPS: NavGroupDef[] = [
   },
   {
     id: 'configuracoes-ferramentas',
-    label: 'Ferramentas e Conhecimento',
+    label: 'Ferramentas',
     items: [
       {
         id: 'importacao-inteligente',
@@ -414,6 +432,7 @@ export const NAV_GROUPS: NavGroupDef[] = [
       },
       {
         id: 'extrator',
+        showInMenu: false,
         label: 'Extrator de NCs com IA',
         pageTitle: 'Assistente Extrator de NCs com IA',
         iconKey: 'sparkles',
@@ -421,6 +440,7 @@ export const NAV_GROUPS: NavGroupDef[] = [
       },
       {
         id: 'knowledgeBase',
+        showInMenu: false,
         label: 'Base de Conhecimento SGQ',
         pageTitle: 'Base de Conhecimento Validada SGQ',
         iconKey: 'award',
