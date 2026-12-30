@@ -136,3 +136,54 @@ html.dark .border-gray-300:not([class*="dark:border-"]) { border-color: #334155;
   html.dark .bg-white, html.dark .bg-slate-50, html.dark .bg-slate-100 { background-color: #ffffff !important; }
   html.dark .text-slate-900, html.dark .text-slate-800, html.dark .text-slate-700 { color: #000000 !important; }
 }
+
+/* ============================================================
+   Limpeza visual (2026-12-30) — todas as telas, só em tela.
+   Impressão/relatórios (roster, F 001-02-1, oficial) intactos:
+   tudo abaixo é @media screen e não altera função nem dado.
+   Objetivo: menos sombra, gradiente, animação, raio e respiro
+   exagerado; cor só onde é status (semáforo continua).
+   ============================================================ */
+@media screen {
+  /* Raios menores e uniformes */
+  .rounded-3xl, .rounded-2xl { border-radius: 10px !important; }
+  .rounded-xl { border-radius: 8px !important; }
+
+  /* Sombras discretas (modal continua distinguível pela borda/fundo) */
+  .shadow-lg, .shadow-xl, .shadow-2xl {
+    box-shadow: 0 1px 3px 0 rgba(15, 23, 42, 0.08) !important;
+  }
+  .shadow-md { box-shadow: 0 1px 2px 0 rgba(15, 23, 42, 0.06) !important; }
+  html.dark .shadow-lg, html.dark .shadow-xl, html.dark .shadow-2xl, html.dark .shadow-md {
+    box-shadow: none !important;
+  }
+
+  /* Gradiente vira cor chapada: claro em painel claro, navy em painel escuro */
+  [class*="bg-gradient-to-"] { background-image: none !important; background-color: #f8fafc; }
+  [class*="bg-gradient-to-"].text-white { background-color: #0f172a; }
+  html.dark [class*="bg-gradient-to-"] { background-color: #111827; }
+  html.dark [class*="bg-gradient-to-"].text-white { background-color: #0b1324; }
+
+  /* Sem pulso/ping decorativo e sem blur pesado (spin de loading fica) */
+  .animate-pulse, .animate-ping { animation: none !important; }
+  .backdrop-blur, .backdrop-blur-sm, .backdrop-blur-md, .backdrop-blur-lg {
+    -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+  }
+  .hover\:scale-\[1\.02\]:hover, .hover\:scale-105:hover { transform: none !important; }
+
+  /* Tipografia menos gritada */
+  .tracking-wider, .tracking-widest { letter-spacing: 0.02em !important; }
+  .text-3xl, .text-4xl, .text-5xl { font-size: 1.5rem !important; line-height: 2rem !important; }
+  .font-black { font-weight: 700 !important; }
+
+  /* Respiro menor entre blocos e dentro de cards grandes */
+  .space-y-8 > :not([hidden]) ~ :not([hidden]) { margin-top: 1.25rem !important; }
+  .space-y-6 > :not([hidden]) ~ :not([hidden]) { margin-top: 1rem !important; }
+  .gap-8 { gap: 1rem !important; }
+  .gap-6 { gap: 1rem !important; }
+  .p-8 { padding: 1.5rem !important; }
+  .p-6 { padding: 1.25rem !important; }
+
+  /* Bordas de 2px viram 1px (spinner de loading preservado) */
+  .border-2:not(.animate-spin) { border-width: 1px !important; }
+}

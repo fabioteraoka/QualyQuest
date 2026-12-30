@@ -352,7 +352,7 @@ export default function App() {
           />
 
           {/* Main Content Router */}
-          <main className="flex-1 p-3 sm:p-6 lg:p-8 pb-24 lg:pb-8 max-w-7xl w-full mx-auto overflow-x-hidden">
+          <main className="flex-1 p-3 sm:p-5 pb-24 lg:pb-6 max-w-7xl w-full mx-auto overflow-x-hidden">
             {loadingRecords && records.length === 0 ? (
               <div className="py-24 flex flex-col items-center justify-center space-y-3 text-slate-500">
                 <RefreshCw className="w-8 h-8 animate-spin text-blue-600" />
