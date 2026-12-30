@@ -2672,7 +2672,53 @@ export async function processarArquivoBruto(
     const texto = new TextDecoder().decode(buffer);
     try {
       const parsed = JSON.parse(texto);
-      const linhasJson = Array.isArray(parsed) ? parsed : [parsed];
+      // Roster (RawImportPayload aninhado: base/pessoa/licenca/treinamento)
+      // precisa ser achatada em linhas planas; sem isso cada célula vira
+      // "[object Object]" na prévia e na gravação.
+      const achatarRoster = (p: any): Record<string, any>[] | null => {
+        if (!p || Array.isArray(p) || !Array.isArray(p.pessoa)) return null;
+        const pessoas = new Map((p.pessoa || []).map((x: any) => [x.id, x]));
+        const cursos = new Map((p.curso_catalogo || []).map((x: any) => [x.id, x]));
+        const chts = new Map<string, any[]>();
+        (p.licenca || []).filter((l: any) => l.tipo === 'CHT').forEach((l: any) => {
+          chts.set(l.pessoa_id, [...(chts.get(l.pessoa_id) || []), l]);
+        });
+        const linha = (pessoa: any, curso: any, treino: any) => {
+          const ls = chts.get(pessoa?.id) || [];
+          let validade = '';
+          if (treino?.data_execucao && curso?.validade_dias) {
+            const dt = new Date(treino.data_execucao + 'T00:00:00');
+            dt.setDate(dt.getDate() + Number(curso.validade_dias));
+            validade = dt.toISOString().slice(0, 10);
+          }
+          return {
+            Nome: pessoa?.nome || '', Matricula: pessoa?.id || '',
+            Funcao: pessoa?.categoria || '', Base: pessoa?.base_principal_id || '',
+            Status: pessoa?.situacao || '', Curso: curso?.curso || '',
+            'Data Realizacao': treino?.data_execucao || '', 'Data Validade': validade,
+            CANAC: pessoa?.canac || '',
+            CHT: ls.map((l: any) => `${l.habilitacao || ''} ${l.numero || ''}`.trim()).join(', '),
+            'Validade CHT': ls.map((l: any) => l.data_vencimento).filter(Boolean).sort()[0] || '',
+          };
+        };
+        const linhas: Record<string, any>[] = (p.treinamento || []).map((t: any) =>
+          linha(pessoas.get(t.pessoa_id), cursos.get(t.curso_id), t));
+        const comTreino = new Set((p.treinamento || []).map((t: any) => t.pessoa_id));
+        (p.pessoa || []).filter((x: any) => !comTreino.has(x.id))
+          .forEach((x: any) => linhas.push(linha(x, null, null)));
+        return linhas;
+      };
+      const linhasRoster = achatarRoster(parsed);
+      const brutas = linhasRoster || (Array.isArray(parsed) ? parsed : [parsed]);
+      // Nenhuma célula pode ser objeto/array (viraria "[object Object]").
+      const linhasJson = brutas.map((r: any) => {
+        if (!r || typeof r !== 'object') return { Valor: String(r ?? '') };
+        const limpa: Record<string, any> = {};
+        Object.entries(r).forEach(([k, v]) => {
+          limpa[k] = v && typeof v === 'object' ? JSON.stringify(v) : v;
+        });
+        return limpa;
+      });
       const colunas = linhasJson.length > 0 ? Object.keys(linhasJson[0]) : [];
       return {
         nomeArquivo,
