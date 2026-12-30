@@ -58,6 +58,14 @@ import {
   type EvidenceStorageBackend,
 } from "./server/evidenceStorageBackend.ts";
 import { createAuditPrepRouter } from "./server/auditPrepRouter.ts";
+import {
+  classificarFonte,
+  avaliarCartaConcessao,
+  resultadoPortalRestrito,
+  pendenciaDoStatus,
+  sanitizarUrlFonte,
+  urlPublicaSegura,
+} from "./src/services/fontesVerificacao.ts";
 
 const app = express();
 
@@ -5056,6 +5064,11 @@ const ANAC_PUBLIC_REGULATIONS_REGISTRY: Record<string, { revisaoOficial: string;
     urlOficial: "https://www.ecfr.gov/current/title-14/chapter-I/subchapter-H/part-145",
     titulo: "Repair Stations — Federal Aviation Administration (FAA)",
   },
+  "PART-145": {
+    revisaoOficial: "EASA Part-145 vigente",
+    urlOficial: "https://www.easa.europa.eu/en/document-library/regulations/commission-regulation-eu-no-13212014",
+    titulo: "EASA Part-145 — Maintenance Organisation Approvals",
+  },
 };
 
 // 1. Rota de Verificação de Fontes Públicas (Scraping & Checagem Automática)
@@ -5069,16 +5082,73 @@ app.post("/api/documentos/verificar-fontes-publicas", async (req, res) => {
       docs.map(async (docItem: any) => {
         const codigoNorm = String(docItem.codigo || "").trim().toUpperCase();
         const revisaoAtual = String(docItem.revisaoAtual || docItem.revisaoVigenteNumero || docItem.numeroRevisao || "Rev. Vigente").trim();
-        const urlAlvo = docItem.urlFonteVerificacao || "";
+        const urlAlvo = sanitizarUrlFonte(docItem.urlFonteVerificacao || "");
         const isManual = docItem.tipoVerificacao === "MANUAL";
+        const fonteTipo = classificarFonte(docItem);
 
-        // REGRA MANDATÓRIA: Documento manual JAMAIS sofre alteração automática de status por robô
+        // FONTE DOCUMENTAL: carta/termo de concessão do cliente.
+        // Vale revisão + validade escritas na carta; divergência ou
+        // vencimento vira pendência. Nenhum site é acessado.
+        if (fonteTipo === "CARTA_CONCESSAO") {
+          const r = avaliarCartaConcessao(docItem, revisaoAtual);
+          return {
+            documentoId: docItem.id || docItem.documentoId,
+            codigo: docItem.codigo,
+            titulo: docItem.titulo,
+            tipoVerificacao: docItem.tipoVerificacao || "MANUAL",
+            fonteTipo,
+            revisaoAtual,
+            revisaoOficialIdentificada: r.revisaoNaFonte,
+            revisaoNaFonte: r.revisaoNaFonte,
+            statusVerificacao: r.statusVerificacao,
+            dataUltimaVerificacao: agoraIso,
+            dataVerificacao: agoraIso,
+            detalhesUltimaVerificacao: r.mensagem,
+            mensagem: r.mensagem,
+            urlFonteVerificacao: urlAlvo,
+            metodoUtilizado: "CARTA_CONCESSAO",
+            pendencia: r.pendencia,
+            foiIgnoradoPorSerManual: false,
+          };
+        }
+
+        // PORTAL RESTRITO de empresa/cliente/fabricante: o sistema não
+        // acessa com login e não guarda credencial. Vira pendência de
+        // conferência humana; revisão controlada nunca é alterada.
+        if (fonteTipo === "PORTAL_CLIENTE_RESTRITO") {
+          const r = resultadoPortalRestrito(docItem, revisaoAtual);
+          return {
+            documentoId: docItem.id || docItem.documentoId,
+            codigo: docItem.codigo,
+            titulo: docItem.titulo,
+            tipoVerificacao: "MANUAL",
+            fonteTipo,
+            revisaoAtual,
+            revisaoOficialIdentificada: r.revisaoNaFonte,
+            revisaoNaFonte: r.revisaoNaFonte,
+            statusVerificacao: r.statusVerificacao,
+            dataUltimaVerificacao: docItem.dataUltimaVerificacao || undefined,
+            dataVerificacao: docItem.dataUltimaVerificacao || undefined,
+            detalhesUltimaVerificacao: r.mensagem,
+            mensagem: r.mensagem,
+            urlFonteVerificacao: sanitizarUrlFonte(
+              docItem.portalClienteUrl || docItem.portalFabricanteUrl || urlAlvo
+            ),
+            metodoUtilizado: "CONFERENCIA_HUMANA_PORTAL_RESTRITO",
+            pendencia: r.pendencia,
+            foiIgnoradoPorSerManual: false,
+          };
+        }
+
+        // REGRA MANDATÓRIA: documento manual sem fonte mapeada JAMAIS sofre
+        // alteração automática de status por robô.
         if (isManual) {
           return {
             documentoId: docItem.id || docItem.documentoId,
             codigo: docItem.codigo,
             titulo: docItem.titulo,
             tipoVerificacao: "MANUAL",
+            fonteTipo,
             revisaoAtual,
             revisaoOficialIdentificada: docItem.revisaoNaFonteIdentificada || revisaoAtual,
             revisaoNaFonte: docItem.revisaoNaFonteIdentificada || revisaoAtual,
@@ -5087,12 +5157,13 @@ app.post("/api/documentos/verificar-fontes-publicas", async (req, res) => {
             dataVerificacao: docItem.dataUltimaVerificacao || undefined,
             detalhesUltimaVerificacao:
               docItem.detalhesUltimaVerificacao ||
-              "Documento classificado como verificação MANUAL (portal restrito/cliente/físico). Status preservado sem interferência de robô.",
+              "Documento de verificação manual sem fonte mapeada (autoridade, site público da empresa, portal restrito ou carta de concessão). Status preservado.",
             mensagem:
               docItem.detalhesUltimaVerificacao ||
-              "Documento de verificação manual no portal restrito ou com o cliente. Mantido status anterior até registro formal pelo responsável.",
+              "Mapear a fonte de verificação para a rotina conseguir conferir ou gerar a pendência certa.",
             urlFonteVerificacao: urlAlvo,
             metodoUtilizado: "VERIFICACAO_MANUAL_PRESERVADA",
+            pendencia: pendenciaDoStatus(docItem, "PENDENTE_VERIFICACAO", revisaoAtual, revisaoAtual),
             foiIgnoradoPorSerManual: true,
           };
         }
@@ -5104,6 +5175,8 @@ app.post("/api/documentos/verificar-fontes-publicas", async (req, res) => {
           codigoNorm.startsWith("IS ") ||
           codigoNorm.startsWith("IS-") ||
           codigoNorm.startsWith("14 CFR") ||
+          codigoNorm.includes("PART-145") ||
+          codigoNorm.includes("PART 145") ||
           codigoNorm.startsWith("RBHA");
 
         let matchReg = isRegulatorio
@@ -5213,8 +5286,9 @@ app.post("/api/documentos/verificar-fontes-publicas", async (req, res) => {
               }
             }
           }
-        } else if (urlAlvo && urlAlvo.startsWith("http")) {
-          // Documento que não é regulamento geral ANAC, mas possui URL externa vinculada
+        } else if (urlAlvo && urlPublicaSegura(urlAlvo)) {
+          // Site público da empresa/cliente ou autoridade: leitura pública,
+          // sem login, sem cookie e sem credencial. Divergência = pendência.
           try {
             const controller = new AbortController();
             const timeoutId = setTimeout(() => controller.abort(), 3500);
@@ -5274,7 +5348,7 @@ app.post("/api/documentos/verificar-fontes-publicas", async (req, res) => {
             "Documento sem fonte externa pública automatizada vinculada. Pendente mapeamento de fonte oficial.";
         }
 
-        const houveConsultaReal = Boolean(matchReg || (urlAlvo && urlAlvo.startsWith("http")));
+        const houveConsultaReal = Boolean(matchReg || (urlAlvo && urlPublicaSegura(urlAlvo)));
         const dataConsultaEfetiva =
           houveConsultaReal && statusVerificacao !== "PENDENTE_VERIFICACAO"
             ? agoraIso
@@ -5285,6 +5359,7 @@ app.post("/api/documentos/verificar-fontes-publicas", async (req, res) => {
           codigo: docItem.codigo,
           titulo: docItem.titulo,
           tipoVerificacao: docItem.tipoVerificacao || "AUTOMATICO",
+          fonteTipo,
           revisaoAtual,
           revisaoOficialIdentificada: revisaoOficial,
           revisaoNaFonte: revisaoOficial,
@@ -5293,12 +5368,15 @@ app.post("/api/documentos/verificar-fontes-publicas", async (req, res) => {
           dataVerificacao: dataConsultaEfetiva,
           detalhesUltimaVerificacao: mensagem,
           mensagem,
-          urlFonteVerificacao: urlOficial || urlAlvo,
+          urlFonteVerificacao: sanitizarUrlFonte(urlOficial || urlAlvo),
           metodoUtilizado: extraidoViaWeb
-            ? "WEB_SCRAPING_ONLINE"
+            ? "LEITURA_PUBLICA_ONLINE"
             : matchReg
             ? "CATALOGO_REGULATORIO_OFICIAL"
             : "CONTROLE_INTERNO",
+          // Divergência/inconclusivo/indisponível vira pendência humana;
+          // a revisão controlada nunca é alterada pela rotina.
+          pendencia: pendenciaDoStatus(docItem, statusVerificacao as any, revisaoAtual, revisaoOficial),
         };
       })
     );
@@ -5311,6 +5389,10 @@ app.post("/api/documentos/verificar-fontes-publicas", async (req, res) => {
       totalDiscrepancias: resultados.filter((r) => r.statusVerificacao === "NOVA_REVISAO_IDENTIFICADA").length,
       totalIndisponiveis: resultados.filter((r) => r.statusVerificacao === "FONTE_INDISPONIVEL").length,
       totalNaoConclusivas: resultados.filter((r) => r.statusVerificacao === "VERIFICACAO_NAO_CONCLUSIVA").length,
+      totalPendencias: resultados.filter((r: any) => r.pendencia).length,
+      pendencias: resultados
+        .filter((r: any) => r.pendencia)
+        .map((r: any) => ({ documentoId: r.documentoId, codigo: r.codigo, fonteTipo: r.fonteTipo, ...r.pendencia })),
       resultados,
     });
   } catch (error: any) {

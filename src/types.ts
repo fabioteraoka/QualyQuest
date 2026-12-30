@@ -2226,8 +2226,22 @@ export interface DocumentoControlado {
   dataVigencia?: string; // Data de início da vigência técnica/regulatória
   dataProximaRevisao?: string; // Data prevista para próxima revisão
   tipoVerificacao?: 'AUTOMATICO' | 'MANUAL'; // Classificação de Automação
-  urlFonteVerificacao?: string; // Mapeamento de Fonte (URL pública para robô ou portal restrito)
-  statusVerificacao?: 'CONFORME' | 'NOVA_REVISAO_IDENTIFICADA' | 'PENDENTE_VERIFICACAO' | 'ERRO_FONTE' | 'FONTE_INDISPONIVEL' | 'VERIFICACAO_NAO_CONCLUSIVA';
+  // De onde a revisão é conferida. Portal restrito = conferência humana com
+  // login próprio; o sistema nunca guarda credencial de cliente/fabricante.
+  fonteTipoVerificacao?: 'AUTORIDADE_PUBLICA' | 'PORTAL_CLIENTE_PUBLICO' | 'PORTAL_CLIENTE_RESTRITO' | 'CARTA_CONCESSAO' | 'INTERNO';
+  urlFonteVerificacao?: string; // URL pública (autoridade/site da empresa) — sem credencial embutida
+  portalClienteUrl?: string; // Portal da empresa/cliente (só o endereço, nunca login/senha)
+  acessoPortal?: 'PUBLICO' | 'RESTRITO_LOGIN' | 'RESTRITO_MFA';
+  // Carta/termo de concessão ou cessão como fonte documental
+  cartaConcessaoNumero?: string;
+  cartaConcessaoDataEmissao?: string;
+  cartaConcessaoDataValidade?: string;
+  cartaConcessaoPeriodicidadeMeses?: number;
+  revisaoNaCartaConcessao?: string; // Revisão escrita na carta vigente
+  dataRevisaoNaCarta?: string;
+  cartaConcessaoArquivoNome?: string;
+  pendenciaVerificacao?: string; // Pendência aberta pela última verificação (divergência/vencimento)
+  statusVerificacao?: 'CONFORME' | 'NOVA_REVISAO_IDENTIFICADA' | 'PENDENTE_VERIFICACAO' | 'ERRO_FONTE' | 'FONTE_INDISPONIVEL' | 'VERIFICACAO_NAO_CONCLUSIVA' | 'CARTA_CONCESSAO_VENCIDA' | 'CARTA_CONCESSAO_A_VENCER' | 'AGUARDANDO_CONFERENCIA_PORTAL';
   dataUltimaVerificacao?: string; // ISO string da data e hora da consulta à fonte externa (NUNCA confundir com dataRevisao)
   detalhesUltimaVerificacao?: string; // Mensagem de conformidade ou detalhes da nova revisão encontrada
   revisaoNaFonteIdentificada?: string; // Revisão encontrada na fonte oficial durante a última checagem
@@ -2332,7 +2346,8 @@ export interface FonteExternaControlada {
   id: string;
   organizationId: string;
   nome: string; // Ex: 'Portal ANAC - Legislação RBAC', 'FAA Regulatory & Guidance Library', 'Cessna Customer Support Portal'
-  tipoFonte: 'AUTORIDADE' | 'FABRICANTE' | 'CLIENTE' | 'OUTRA';
+  tipoFonte: 'AUTORIDADE' | 'FABRICANTE' | 'CLIENTE' | 'PORTAL_CLIENTE' | 'CARTA_CONCESSAO' | 'OUTRA';
+  acessoPortal?: 'PUBLICO' | 'RESTRITO_LOGIN' | 'RESTRITO_MFA'; // restrito = conferência humana, sem credencial no sistema
   urlBase?: string;
   responsavelVerificacaoNome: string;
   frequenciaDias: number;
@@ -2356,7 +2371,9 @@ export interface LogVerificacaoFonteExterna {
   revisaoAtualControlada: string;
   revisaoIdentificadaNaFonte?: string;
   dataPublicacaoNaFonte?: string;
-  statusVerificacao: 'CONFORME' | 'NOVA_REVISAO_IDENTIFICADA' | 'FONTE_INDISPONIVEL' | 'VERIFICACAO_NAO_CONCLUSIVA';
+  statusVerificacao: 'CONFORME' | 'NOVA_REVISAO_IDENTIFICADA' | 'FONTE_INDISPONIVEL' | 'VERIFICACAO_NAO_CONCLUSIVA' | 'PENDENTE_VERIFICACAO' | 'CARTA_CONCESSAO_VENCIDA' | 'CARTA_CONCESSAO_A_VENCER' | 'AGUARDANDO_CONFERENCIA_PORTAL';
+  fonteTipo?: string;
+  pendenciaTitulo?: string;
   mensagem: string;
   requerValidacaoHumana: boolean;
   validacaoHumanaStatus: 'PENDENTE' | 'VALIDADA_NOVA_REVISAO_ACEITA' | 'FALSO_POSITIVO_REJEITADA';

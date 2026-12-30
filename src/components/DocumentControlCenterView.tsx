@@ -853,8 +853,10 @@ export const DocumentControlCenterView: React.FC<DocumentControlCenterViewProps>
         for (const item of data.resultados) {
           const docAlvo = documentos.find((d) => d.id === item.documentoId || d.codigo === item.codigo);
           if (docAlvo) {
-            // REGRA FUNDAMENTAL: Documentos de verificação MANUAL não sofrem alteração de status por robô
-            if (docAlvo.tipoVerificacao === 'MANUAL' || item.foiIgnoradoPorSerManual) {
+            // REGRA FUNDAMENTAL: robô nunca altera a revisão controlada.
+            // Carta de concessão e portal restrito geram status/pendência
+            // para validação humana; manual sem fonte mapeada é preservado.
+            if (item.foiIgnoradoPorSerManual) {
               continue;
             }
 
@@ -868,6 +870,8 @@ export const DocumentControlCenterView: React.FC<DocumentControlCenterViewProps>
               dataUltimaVerificacao: dataVerif, // Registra exclusivamente a data/hora da consulta
               revisaoNaFonteIdentificada: revIdentificada,
               detalhesUltimaVerificacao: msgVerif,
+              fonteTipoVerificacao: item.fonteTipo || docAlvo.fonteTipoVerificacao,
+              pendenciaVerificacao: item.pendencia ? `${item.pendencia.titulo} — ${item.pendencia.acaoRequerida}` : undefined,
             };
 
             try {
@@ -889,8 +893,10 @@ export const DocumentControlCenterView: React.FC<DocumentControlCenterViewProps>
                 revisaoIdentificadaNaFonte: revIdentificada,
                 statusVerificacao: item.statusVerificacao,
                 mensagem: msgVerif,
-                requerValidacaoHumana: item.statusVerificacao === 'NOVA_REVISAO_IDENTIFICADA',
-                validacaoHumanaStatus: item.statusVerificacao === 'NOVA_REVISAO_IDENTIFICADA' ? 'PENDENTE' : 'VALIDADA_NOVA_REVISAO_ACEITA',
+                requerValidacaoHumana: Boolean(item.pendencia) || item.statusVerificacao === 'NOVA_REVISAO_IDENTIFICADA',
+                fonteTipo: item.fonteTipo,
+                pendenciaTitulo: item.pendencia?.titulo,
+                validacaoHumanaStatus: item.pendencia || item.statusVerificacao === 'NOVA_REVISAO_IDENTIFICADA' ? 'PENDENTE' : 'VALIDADA_NOVA_REVISAO_ACEITA',
                 dataVerificacao: dataVerif,
                 executadoPor: currentUser?.displayName || currentUser?.email || 'Robô SGQ de Verificação Oficial',
                 evidenciaUrlOuTexto: item.urlFonteVerificacao || undefined,
@@ -925,7 +931,7 @@ export const DocumentControlCenterView: React.FC<DocumentControlCenterViewProps>
       }
 
       showToast(
-        `Verificação Automática Concluída: ${data.totalVerificados} manuais verificados (${data.totalDiscrepancias} com nova revisão detectada).` +
+        `Verificação concluída: ${data.totalVerificados} manuais (${data.totalDiscrepancias} divergência(s), ${data.totalPendencias || 0} pendência(s) para validação humana).` +
           (totalIADesatualizado > 0
             ? ` ⚠️ Atenção: ${totalIADesatualizado} manual(is) no Banco IA com possível desatualização detectada!`
             : ` Banco de Manuais (IA) alinhado para fundamentação de NCs.`)
@@ -1272,8 +1278,8 @@ export const DocumentControlCenterView: React.FC<DocumentControlCenterViewProps>
     // Se a fonte ou todos os documentos forem manuais (portal com login/2FA, físico ou cliente):
     const ehFonteManual =
       fonte.tipoFonte === 'FABRICANTE' ||
-      fonte.tipoFonte === 'CLIENTE' ||
-      docsRelacionados.every((d) => d.tipoVerificacao === 'MANUAL');
+      (fonte.tipoFonte === 'CLIENTE' && fonte.acessoPortal !== 'PUBLICO' && !docsRelacionados.some((d) => d.cartaConcessaoDataValidade || d.revisaoNaCartaConcessao)) ||
+      docsRelacionados.every((d) => d.tipoVerificacao === 'MANUAL' && !d.cartaConcessaoDataValidade && !d.revisaoNaCartaConcessao && !d.portalClienteUrl);
 
     if (ehFonteManual) {
       const docManual = docsRelacionados[0];
@@ -1311,7 +1317,7 @@ export const DocumentControlCenterView: React.FC<DocumentControlCenterViewProps>
       if (Array.isArray(data.resultados)) {
         for (const item of data.resultados) {
           const docAlvo = documentos.find((d) => d.id === item.documentoId || d.codigo === item.codigo);
-          if (docAlvo && docAlvo.tipoVerificacao === 'AUTOMATICO') {
+          if (docAlvo && !item.foiIgnoradoPorSerManual) {
             const dataVerif = item.dataUltimaVerificacao || agora;
             const revIdentificada = item.revisaoOficialIdentificada || item.revisaoNaFonte;
             const msgVerif = item.detalhesUltimaVerificacao || item.mensagem;
@@ -1322,6 +1328,8 @@ export const DocumentControlCenterView: React.FC<DocumentControlCenterViewProps>
               dataUltimaVerificacao: dataVerif,
               revisaoNaFonteIdentificada: revIdentificada,
               detalhesUltimaVerificacao: msgVerif,
+              fonteTipoVerificacao: item.fonteTipo || docAlvo.fonteTipoVerificacao,
+              pendenciaVerificacao: item.pendencia ? `${item.pendencia.titulo} — ${item.pendencia.acaoRequerida}` : undefined,
             };
             await saveDocumentoControlado(organizationId, atualizado, currentUser, docAlvo);
 
@@ -1336,9 +1344,11 @@ export const DocumentControlCenterView: React.FC<DocumentControlCenterViewProps>
               revisaoIdentificadaNaFonte: revIdentificada,
               statusVerificacao: item.statusVerificacao,
               mensagem: msgVerif,
-              requerValidacaoHumana: item.statusVerificacao === 'NOVA_REVISAO_IDENTIFICADA',
+              requerValidacaoHumana: Boolean(item.pendencia) || item.statusVerificacao === 'NOVA_REVISAO_IDENTIFICADA',
+                fonteTipo: item.fonteTipo,
+                pendenciaTitulo: item.pendencia?.titulo,
               validacaoHumanaStatus:
-                item.statusVerificacao === 'NOVA_REVISAO_IDENTIFICADA' ? 'PENDENTE' : 'VALIDADA_NOVA_REVISAO_ACEITA',
+                item.pendencia || item.statusVerificacao === 'NOVA_REVISAO_IDENTIFICADA' ? 'PENDENTE' : 'VALIDADA_NOVA_REVISAO_ACEITA',
               dataVerificacao: dataVerif,
               executadoPor: currentUser?.displayName || currentUser?.email || 'Robô SGQ',
               evidenciaUrlOuTexto: item.urlFonteVerificacao || fonte.urlBase,
