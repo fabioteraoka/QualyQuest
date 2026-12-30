@@ -214,3 +214,143 @@ export function csvF001021(docs: DocumentoMinimoInput[]): string {
   );
   return '\uFEFF' + [cabecalho.map(esc).join(';'), ...corpo].join('\n');
 }
+
+// ============================================================================
+// UNIFICAÇÃO MATRIZ MULTI-CESSOR × REGISTRO CANÔNICO
+// A matriz/planilha F 001-02-1 NÃO é um segundo cadastro: é uma visão do
+// mesmo registro (DocumentoControlado). Catálogo fixo no código e
+// localStorage viram apenas legado de conferência quando o registro ainda
+// está vazio; edição na matriz grava no documento canônico.
+// ============================================================================
+
+export interface PublicacaoMatriz extends LinhaF001021 {
+  id: string;
+  /** ID do DocumentoControlado canônico; vazio = linha só do legado. */
+  documentoId: string;
+  frota: string;
+  codigo: string;
+  situacaoDocumental: string;
+  situacaoRecebimento: string;
+  atualizadoEm: string;
+  /** Compatibilidade com a tela legada (derivados, não são cadastro). */
+  proprietarioCessor: string;
+  numeroRevisao: string;
+  numeroEDataRevisao: string;
+}
+
+const chaveMatriz = (p: { publicacao: string; cessor: string; frota?: string }) =>
+  `${norm(p.publicacao)}|${norm(p.cessor)}|${norm(p.frota || 'Geral')}`;
+
+/**
+ * Publicações da matriz derivadas do registro canônico: ativos, uma linha
+ * por publicação+cessor+frota (duplicado fica o mais recente), ordenado
+ * como o relatório. Contagem da matriz = contagem do registro, sem sobra.
+ */
+export function publicacoesDoRegistro(docs: DocumentoMinimoInput[]): PublicacaoMatriz[] {
+  const porChave = new Map<string, PublicacaoMatriz>();
+  for (const doc of docs || []) {
+    if (doc.statusGeral === 'INATIVO' || doc.statusGeral === 'CANCELADO') continue;
+    const linha = linhaF001021(doc);
+    if (!linha.publicacao) continue;
+    const frota = txt(doc.frota) || txt(doc.modeloAeronave) || 'Geral';
+    const pub: PublicacaoMatriz = {
+      ...linha,
+      id: txt(doc.id) || chaveMatriz({ ...linha, frota }),
+      documentoId: txt(doc.id),
+      frota,
+      codigo: linha.publicacao,
+      situacaoDocumental: txt(doc.situacaoDocumental) || 'Vigente / Homologado',
+      situacaoRecebimento: txt(doc.situacaoRecebimento),
+      atualizadoEm: txt(doc.updatedAt) || txt(doc.atualizadoEm),
+      proprietarioCessor:
+        linha.cessor && norm(linha.cessor) !== norm(linha.proprietario)
+          ? `${linha.proprietario} (${linha.cessor})`
+          : linha.proprietario,
+      numeroRevisao: linha.revisao,
+      numeroEDataRevisao: [linha.revisao, linha.dataRevisao].filter(Boolean).join(' – '),
+    };
+    const chave = chaveMatriz(pub);
+    const existente = porChave.get(chave);
+    if (!existente || pub.atualizadoEm >= existente.atualizadoEm) porChave.set(chave, pub);
+  }
+  return [...porChave.values()].sort(
+    (a, b) =>
+      a.proprietario.localeCompare(b.proprietario, 'pt-BR') ||
+      a.cessor.localeCompare(b.cessor, 'pt-BR') ||
+      a.publicacao.localeCompare(b.publicacao, 'pt-BR') ||
+      a.frota.localeCompare(b.frota, 'pt-BR')
+  );
+}
+
+export interface ConferenciaUnificacao {
+  totalRegistro: number;
+  totalLegado: number;
+  /** Chaves publicação|cessor|frota só de um lado (conferir antes de aposentar o legado). */
+  soNoRegistro: string[];
+  soNoLegado: string[];
+  /** Mesma chave, revisão/data diferentes entre registro e legado. */
+  divergentes: Array<{ chave: string; registro: string; legado: string }>;
+}
+
+/** Conferência de contagens registro × legado, para unificar sem perder linha. */
+export function conferirUnificacao(
+  docs: DocumentoMinimoInput[],
+  legado: Array<Partial<LinhaF001021> & { frota?: string }>
+): ConferenciaUnificacao {
+  const registro = publicacoesDoRegistro(docs);
+  const mapaRegistro = new Map(registro.map((p) => [chaveMatriz(p), p]));
+  const mapaLegado = new Map<string, { revisao: string; dataRevisao: string }>();
+  for (const item of legado || []) {
+    if (!txt(item.publicacao)) continue;
+    mapaLegado.set(
+      chaveMatriz({ publicacao: txt(item.publicacao), cessor: txt(item.cessor), frota: item.frota }),
+      { revisao: txt(item.revisao), dataRevisao: txt(item.dataRevisao) }
+    );
+  }
+  const divergentes: ConferenciaUnificacao['divergentes'] = [];
+  for (const [chave, leg] of mapaLegado) {
+    const reg = mapaRegistro.get(chave);
+    if (reg && (norm(reg.revisao) !== norm(leg.revisao) || reg.dataRevisao !== leg.dataRevisao)) {
+      divergentes.push({
+        chave,
+        registro: `${reg.revisao} ${reg.dataRevisao}`.trim(),
+        legado: `${leg.revisao} ${leg.dataRevisao}`.trim(),
+      });
+    }
+  }
+  return {
+    totalRegistro: registro.length,
+    totalLegado: mapaLegado.size,
+    soNoRegistro: [...mapaRegistro.keys()].filter((c) => !mapaLegado.has(c)).sort(),
+    soNoLegado: [...mapaLegado.keys()].filter((c) => !mapaRegistro.has(c)).sort(),
+    divergentes: divergentes.sort((a, b) => a.chave.localeCompare(b.chave)),
+  };
+}
+
+/**
+ * Edição feita na matriz aplicada ao documento canônico: grava os 6 campos
+ * oficiais (e frota) nos campos canônicos e nos sinônimos legados, sem
+ * tocar no resto do documento. Quem persiste é saveDocumentoControlado.
+ */
+export function aplicarEdicaoMatriz<T extends DocumentoMinimoInput>(
+  doc: T,
+  edicao: Partial<LinhaF001021> & { frota?: string }
+): T {
+  const revisao = txt(edicao.revisao) || txt(doc.numeroRevisao);
+  const proprietario = txt(edicao.proprietario) || txt(doc.proprietario);
+  const cessor = txt(edicao.cessor) || txt(doc.cessor);
+  return {
+    ...doc,
+    titulo: txt(edicao.titulo) || txt(doc.titulo),
+    proprietario,
+    emissor: proprietario || txt(doc.emissor),
+    cessor,
+    proprietarioCessor: cessor && norm(cessor) !== norm(proprietario) ? `${proprietario} (${cessor})` : proprietario,
+    numeroRevisao: revisao,
+    revisaoVigenteNumero: revisao,
+    revisaoAtual: revisao,
+    dataRevisao: txt(edicao.dataRevisao) || txt(doc.dataRevisao),
+    frota: txt(edicao.frota) || txt(doc.frota),
+    updatedAt: new Date().toISOString(),
+  };
+}

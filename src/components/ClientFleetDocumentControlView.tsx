@@ -65,6 +65,11 @@ import {
   obterCatalogoF001Estruturado,
   PublicacaoControladaF001,
 } from '../data/f001021ControlledPublications';
+import {
+  publicacoesDoRegistro,
+  conferirUnificacao,
+  aplicarEdicaoMatriz,
+} from '../services/controleManuais';
 
 interface ClientFleetDocumentControlViewProps {
   organizationId: string;
@@ -209,7 +214,7 @@ export const ClientFleetDocumentControlView: React.FC<ClientFleetDocumentControl
   // =========================================================================
   // CATÁLOGO ESTRUTURADO F 001-02-1 & MATRIZ MULTI-CESSOR COM PERSISTÊNCIA
   // =========================================================================
-  const [catalogoF001, setCatalogoF001] = useState<PublicacaoControladaF001[]>(() => {
+  const [catalogoLegado, setCatalogoLegado] = useState<PublicacaoControladaF001[]>(() => {
     try {
       const storageKey = `qualyquest_f001_catalog_${organizationId || 'default'}`;
       const saved = localStorage.getItem(storageKey);
@@ -224,6 +229,22 @@ export const ClientFleetDocumentControlView: React.FC<ClientFleetDocumentControl
     }
     return obterCatalogoF001Estruturado();
   });
+
+  // UNIFICAÇÃO: planilha/matriz são visão do registro canônico
+  // (DocumentoControlado). Legado (catálogo fixo/localStorage) só aparece
+  // se o registro estiver vazio, e serve de conferência de contagens.
+  const catalogoDoRegistro = useMemo(
+    () => publicacoesDoRegistro(documentos as any),
+    [documentos]
+  );
+  const usandoRegistroCanonico = catalogoDoRegistro.length > 0;
+  const catalogoF001: PublicacaoControladaF001[] = usandoRegistroCanonico
+    ? (catalogoDoRegistro as unknown as PublicacaoControladaF001[])
+    : catalogoLegado;
+  const conferenciaUnificacao = useMemo(
+    () => conferirUnificacao(documentos as any, catalogoLegado as any),
+    [documentos, catalogoLegado]
+  );
 
   // Modal de Edição de Registro Individual da Matriz Multi-Cessor / Planilha F 001-02-1
   const [editingF001Item, setEditingF001Item] = useState<PublicacaoControladaF001 | null>(null);
@@ -334,22 +355,41 @@ export const ClientFleetDocumentControlView: React.FC<ClientFleetDocumentControl
       historicoAuditoria: novoHistorico,
     };
 
-    // Atualiza apenas esta aplicação específica, sem contaminar outros cessores ou frotas
-    const novoCatalogo = catalogoF001.map((item) => {
-      if (item.id === editingF001Item.id) {
-        return registroAtualizado;
+    // UNIFICAÇÃO: edição na matriz grava no documento canônico; o legado
+    // local só é atualizado quando o registro ainda está vazio.
+    const docCanonico = documentos.find((d) => d.id === (editingF001Item as any).documentoId || d.id === editingF001Item.id);
+    if (docCanonico) {
+      try {
+        await saveDocumentoControlado(
+          organizationId || docCanonico.organizationId,
+          aplicarEdicaoMatriz(docCanonico as any, {
+            titulo: novoTitulo,
+            proprietario: novoProp,
+            cessor: novoCessor,
+            frota: novaFrota,
+            revisao: novaRev,
+            dataRevisao: novaData,
+          }) as DocumentoControlado,
+          currentUser,
+          docCanonico
+        );
+        onRefresh?.();
+      } catch (err) {
+        console.warn('Erro ao gravar edição da matriz no registro canônico:', err);
+        alert('Não foi possível gravar no registro canônico. Nada foi alterado no legado.');
+        return;
       }
-      return item;
-    });
-
-    setCatalogoF001(novoCatalogo);
-
-    // Persistência local multi-tenant
-    try {
-      const storageKey = `qualyquest_f001_catalog_${organizationId || 'default'}`;
-      localStorage.setItem(storageKey, JSON.stringify(novoCatalogo));
-    } catch (err) {
-      console.warn('Erro ao salvar catálogo no localStorage:', err);
+    } else {
+      const novoCatalogo = catalogoLegado.map((item) =>
+        item.id === editingF001Item.id ? registroAtualizado : item
+      );
+      setCatalogoLegado(novoCatalogo);
+      try {
+        const storageKey = `qualyquest_f001_catalog_${organizationId || 'default'}`;
+        localStorage.setItem(storageKey, JSON.stringify(novoCatalogo));
+      } catch (err) {
+        console.warn('Erro ao salvar catálogo no localStorage:', err);
+      }
     }
 
     // Gravação da trilha de auditoria rastreável
@@ -1470,7 +1510,11 @@ export const ClientFleetDocumentControlView: React.FC<ClientFleetDocumentControl
               <div className="p-3 bg-slate-950/70 border border-slate-800 rounded-xl">
                 <span className="text-[10px] text-slate-400 uppercase font-bold tracking-wider block">Total de Itens</span>
                 <span className="text-xl font-bold text-white">{catalogoF001.length}</span>
-                <span className="text-[10px] text-slate-500 block">publicações catalogadas</span>
+                <span className="text-[10px] text-slate-500 block">
+                  {usandoRegistroCanonico
+                    ? `do registro canônico (legado: ${conferenciaUnificacao.totalLegado}, só no legado: ${conferenciaUnificacao.soNoLegado.length}, divergentes: ${conferenciaUnificacao.divergentes.length})`
+                    : 'legado — registro canônico vazio'}
+                </span>
               </div>
               <div className="p-3 bg-slate-950/70 border border-slate-800 rounded-xl">
                 <span className="text-[10px] text-slate-400 uppercase font-bold tracking-wider block">Filtrados</span>

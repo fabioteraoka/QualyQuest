@@ -77,8 +77,15 @@ automação máxima para reduzir carga operacional.
   pendência e registra o resultado, não acessa nem guarda credencial.
 - Página pública sem revisão identificável perto do código vira
   "não conclusiva", não chute: a carga cai, mas não a zero.
-- A matriz multi-cessor/catálogo fixo continua existindo como tela
-  legada; o registro canônico é o `DocumentoControlado`. Unificar as
-  duas telas é o próximo bloco, com conferência de contagens.
+- **Unificação feita (30/12/2026, bloco seguinte):** planilha F 001-02-1
+  e matriz multi-cessor são visão derivada do registro canônico
+  (`publicacoesDoRegistro` em `controleManuais.ts`: ativos, uma linha por
+  publicação+cessor+frota, duplicado colapsa no mais recente). Edição na
+  matriz grava no `DocumentoControlado` via `aplicarEdicaoMatriz` +
+  `saveDocumentoControlado`. Catálogo fixo/localStorage só aparece se o
+  registro estiver vazio e serve de conferência (`conferirUnificacao`:
+  total registro × legado, só-no-legado e divergentes exibidos na tela).
+  Linha que só existe no legado não entra sozinha no registro: importar
+  pelo arquivo F 001-02-1 é o caminho, com prévia.
 - Sem deploy por aqui (Render suspenso); Fabio vê pelo AI Studio
   sincronizando do GitHub. AI Studio preservado.

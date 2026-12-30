@@ -54,3 +54,29 @@ assert.ok(csv.includes('"Publicação";"Título";"Proprietário";"Cessor";"Revis
 assert.equal(csv.trim().split('\n').length, 3);
 
 console.log('test_controle_manuais: OK');
+
+// Unificação matriz × registro: matriz deriva do registro, sem segundo cadastro
+import { publicacoesDoRegistro, conferirUnificacao, aplicarEdicaoMatriz } from '../src/services/controleManuais.ts';
+const registro = [
+  { id: 'd1', codigo: 'AMM', titulo: 'AMM B777', proprietario: 'BOEING', cessor: 'Kalitta', frota: 'B777', numeroRevisao: 'Rev. 40', dataRevisao: '2026-12-16', updatedAt: '2026-12-20' },
+  { id: 'd2', codigo: 'AMM', titulo: 'AMM B777', proprietario: 'BOEING', cessor: 'CMA CGM', frota: 'B777', numeroRevisao: 'Rev. 39', dataRevisao: '2026-10-01', updatedAt: '2026-12-20' },
+  { id: 'd3', codigo: 'AMM', titulo: 'AMM B777 dup', proprietario: 'BOEING', cessor: 'Kalitta', frota: 'B777', numeroRevisao: 'Rev. 41', dataRevisao: '2026-12-28', updatedAt: '2026-12-29' },
+  { id: 'd4', codigo: 'MEL', titulo: 'MEL', proprietario: 'AIRBUS', cessor: 'Avion', numeroRevisao: 'Rev. 06', dataRevisao: '2026-12-02', statusGeral: 'INATIVO' },
+];
+const pubs = publicacoesDoRegistro(registro);
+assert.equal(pubs.length, 2); // duplicado colapsa no mais recente, inativo fora
+assert.equal(pubs.find((p) => p.cessor === 'Kalitta')?.revisao, 'Rev. 41');
+assert.equal(pubs.find((p) => p.cessor === 'Kalitta')?.documentoId, 'd3');
+const conf = conferirUnificacao(registro, [
+  { publicacao: 'AMM', cessor: 'Kalitta', frota: 'B777', revisao: 'Rev. 40', dataRevisao: '2026-12-16' },
+  { publicacao: 'SRM', cessor: 'Kalitta', frota: 'B777', revisao: 'Rev. 10', dataRevisao: '2026-01-01' },
+]);
+assert.equal(conf.totalRegistro, 2);
+assert.equal(conf.totalLegado, 2);
+assert.deepEqual(conf.soNoLegado, ['SRM|KALITTA|B777']);
+assert.equal(conf.divergentes.length, 1);
+const editado = aplicarEdicaoMatriz(registro[0], { revisao: 'Rev. 42', dataRevisao: '2026-12-30', cessor: 'Kalitta' });
+assert.equal(editado.numeroRevisao, 'Rev. 42');
+assert.equal(editado.revisaoVigenteNumero, 'Rev. 42');
+assert.equal(editado.titulo, 'AMM B777'); // resto preservado
+console.log('test_controle_manuais unificacao: OK');
